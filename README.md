@@ -128,3 +128,56 @@ QuizArena defines typed API contracts based on the supplied mock backend impleme
 - Explicit `any`, unnecessary model duplication and universal response wrappers are avoided.
 
 The backend README and source implementation are the source of truth for API contracts.
+
+## API Configuration and Development Connectivity
+
+The application uses Angular HttpClient for REST API communication.
+
+### Running the Backend
+
+Inside the supplied `quizarena-api` directory:
+
+```bash
+npm install
+npm run start:calm
+```
+
+The backend runs at `http://localhost:3001/api`.
+
+### Running the Frontend
+
+Inside the Angular project:
+
+```bash
+npm ci
+npm start
+```
+
+The frontend runs at `http://localhost:4200`.
+
+### Development Proxy
+
+The Angular development proxy forwards `/api/**` requests to `http://localhost:3001`.
+
+Backend connectivity can be verified using:
+
+- Direct backend: `http://localhost:3001/api/health`
+- Angular proxy: `http://localhost:4200/api/health`
+
+### API Service Conventions
+
+- API configuration is centralized through environment files and the `API_BASE_URL` injection token.
+- Feature-specific API services use Angular HttpClient and strongly typed Observables.
+- API services do not subscribe internally.
+- Query parameters use typed models and HttpParams.
+- Global HTTP behaviour is separated from feature-specific error handling.
+- Automatic retries and response caching are introduced only when justified.
+- Failed API requests must not be represented as successful empty responses.
+
+### Production Configuration
+
+The Angular development proxy is not available in production builds.
+
+The production hosting server must forward `/api` requests to the deployed backend, or the production environment must specify the deployed API URL with appropriate CORS configuration.
+
+Angular environment files must not contain secrets because their values are included in the client application bundle.
