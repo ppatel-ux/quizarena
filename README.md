@@ -1,59 +1,130 @@
-# Quizarena
+# QuizArena
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.2.4.
+QuizArena is a role-based online examination platform developed using Angular. The application provides separate functionality for administrators, teachers and students and communicates with a provided mock REST API.
 
-## Development server
+## Technology Stack
 
-To start a local development server, run:
+- Angular 22
+- TypeScript with strict type checking
+- Angular Material
+- Angular CDK
+- SCSS and CSS custom properties
+- RxJS and Angular Signals
+- npm
 
-```bash
-ng serve
+## Technical Decisions
+
+- Standalone Angular architecture
+- Zoneless change detection
+- Client-side rendering
+- Lazy-loaded feature routes
+- Light and dark theme support
+- Server-side pagination, filtering and sorting where supported by the API
+- Local Material and CDK imports
+- No external state management library
+
+## Application Architecture
+
+QuizArena follows a hybrid architecture that combines feature-based organization with application-wide infrastructure and reusable functionality.
+
+### Planned Directory Structure
+
+```text
+src/app/
+├── core/
+├── shared/
+├── features/
+│   ├── auth/
+│   ├── admin/
+│   ├── teacher/
+│   ├── student/
+│   ├── exam-shared/
+│   └── errors/
+├── app.ts
+├── app.html
+├── app.scss
+├── app.config.ts
+└── app.routes.ts
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+Directories and files are created incrementally as their functionality is implemented.
 
-## Code scaffolding
+### Core
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+Contains application-wide infrastructure such as HTTP configuration, interceptors, session management, authorization guards, global loading, notifications and theme management.
+
+### Shared
+
+Contains reusable, business-independent components, directives, pipes, validators, utilities and common models.
+
+Shared functionality must not depend on business features or application-specific core services.
+
+### Features
+
+Contains business functionality organized into independent feature areas.
+
+- **Auth:** Login and authentication workflow.
+- **Admin:** User and class management.
+- **Teacher:** Question bank and examination management.
+- **Student:** Examination participation and results.
+- **Exam Shared:** Reusable exam-specific functionality shared across features.
+- **Errors:** Access denied and page not found screens.
+
+Feature-specific components, services, models and state remain within their respective feature directories.
+
+## Architecture Principles
+
+- Maintain separation between UI logic, API communication and complex feature state wherever justified.
+- Keep related feature files together.
+- Avoid circular dependencies between features.
+- Keep shared functionality independent of business rules.
+- Avoid unnecessary abstractions and generic CRUD base classes.
+- Create reusable components only when meaningful reuse is identified.
+- Use Angular Material directly for standard UI components.
+- Build custom components for business-specific functionality.
+- Create folders and files only when required.
+- Maintain strict TypeScript and avoid explicit `any`.
+
+## Getting Started
+
+Install dependencies:
 
 ```bash
-ng generate component component-name
+npm ci
 ```
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+Start the development server:
 
 ```bash
-ng generate --help
+npm start
 ```
 
-## Building
+Open http://localhost:4200 in the browser.
 
-To build the project run:
+Create a production build:
 
 ```bash
-ng build
+npm run build
 ```
 
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
+## Project Status
 
-## Running unit tests
+The Angular application, UI library configuration and application architecture have been established. Business features will be implemented incrementally.
 
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
+## TypeScript Models and API Contracts
 
-```bash
-ng test
-```
+QuizArena defines typed API contracts based on the supplied mock backend implementation.
 
-## Running end-to-end tests
+- Interfaces represent plain API request and response objects.
+- Type aliases represent literal unions, discriminated unions and type transformations.
+- Runtime constants use `as const` when both runtime values and compile-time types are required.
+- Common pagination and API error contracts are maintained in `shared/models/`.
+- Authentication API contracts are maintained in `features/auth/models/`.
+- Feature-specific models are created incrementally within their owning features.
+- Request and response contracts remain separate.
+- Optional and nullable properties reflect actual backend behavior.
+- ISO date-time strings remain strings in API DTOs and are explicitly converted before calculations.
+- Runtime validation is introduced at critical data boundaries.
+- Explicit `any`, unnecessary model duplication and universal response wrappers are avoided.
 
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+The backend README and source implementation are the source of truth for API contracts.
