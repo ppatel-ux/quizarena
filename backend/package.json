@@ -1,0 +1,20 @@
+{
+  "name": "quizarena-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mock REST API for the QuizArena Angular capstone project",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "start:calm": "node src/server.js --chaos=off",
+    "start:short-session": "node src/server.js --token-ttl=2",
+    "reset": "node scripts/reset.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^5.3.0"
+  }
+}
