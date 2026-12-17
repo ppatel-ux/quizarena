@@ -1,0 +1,159 @@
+<main class="login-page">
+  <section
+    class="login-card"
+    aria-labelledby="login-heading"
+  >
+    <header class="branding">
+      <div class="brand-mark" aria-hidden="true">
+        QA
+      </div>
+
+      <span class="brand-name">QuizArena</span>
+
+      <p class="brand-tagline">
+        Learn. Challenge. Achieve.
+      </p>
+    </header>
+
+    @if (authState(); as state) {
+      @if (state.status === 'initializing') {
+        <section class="success-content" role="status">
+          <h1 id="login-heading">Restoring your session</h1>
+
+          <mat-spinner
+            [diameter]="32"
+            aria-label="Verifying session"
+          />
+
+          <p>Please wait while we verify your session.</p>
+        </section>
+      } @else if (state.status === 'unavailable') {
+        <section class="success-content">
+          <h1 id="login-heading">Session unavailable</h1>
+
+          <div class="error-message" role="alert">
+            {{ state.message }}
+          </div>
+
+          <button
+            mat-flat-button
+            type="button"
+            class="login-button retry-button"
+            (click)="retrySession()"
+          >
+            Retry
+          </button>
+        </section>
+      } @else if (state.status === 'authenticated') {
+        <section class="success-content" role="status">
+          <h1 id="login-heading">Login successful</h1>
+
+          <p>Welcome, {{ currentUser()?.name }}!</p>
+
+          <p>
+            You have successfully signed in as
+            {{ currentUser()?.role }}.
+          </p>
+        </section>
+      } @else {
+        @if (persistenceWarning(); as warning) {
+          <div class="warning-message" role="alert">
+            {{ warning }}
+          </div>
+        }
+
+        <div class="login-heading">
+          <h1 id="login-heading">Welcome back</h1>
+
+          <p>Sign in to continue to your account.</p>
+        </div>
+
+        <form
+          [formGroup]="loginForm"
+          (ngSubmit)="onSubmit()"
+          [attr.aria-busy]="isLoggingIn()"
+          novalidate
+        >
+          <mat-form-field appearance="outline">
+            <mat-label>Email address</mat-label>
+
+            <input
+              matInput
+              type="email"
+              formControlName="email"
+              autocomplete="username"
+              inputmode="email"
+              [readonly]="isLoggingIn()"
+              required
+            />
+
+            @if (loginForm.controls.email.hasError('required')) {
+              <mat-error>Email is required.</mat-error>
+            } @else if (loginForm.controls.email.hasError('email')) {
+              <mat-error>Enter a valid email address.</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Password</mat-label>
+
+            <input
+              matInput
+              [type]="hidePassword() ? 'password' : 'text'"
+              formControlName="password"
+              autocomplete="current-password"
+              [readonly]="isLoggingIn()"
+              required
+            />
+
+            <button
+              mat-button
+              matSuffix
+              type="button"
+              (click)="togglePasswordVisibility()"
+              [attr.aria-label]="
+                hidePassword() ? 'Show password' : 'Hide password'
+              "
+              [attr.aria-pressed]="!hidePassword()"
+            >
+              {{ hidePassword() ? 'Show' : 'Hide' }}
+            </button>
+
+            @if (loginForm.controls.password.hasError('required')) {
+              <mat-error>Password is required.</mat-error>
+            }
+          </mat-form-field>
+
+          @if (loginError(); as error) {
+            <div class="error-message" role="alert">
+              {{ error }}
+            </div>
+          }
+
+          <button
+            mat-flat-button
+            type="submit"
+            class="login-button"
+            [disabled]="isLoggingIn()"
+          >
+            <span class="button-content">
+              @if (isLoggingIn()) {
+                <mat-spinner
+                  [diameter]="20"
+                  aria-label="Signing in"
+                />
+                <span>Signing in...</span>
+              } @else {
+                <span>Sign in</span>
+              }
+            </span>
+          </button>
+        </form>
+      }
+    }
+
+    <footer class="login-footer">
+      QuizArena · Online Assessment Platform
+    </footer>
+  </section>
+</main>
