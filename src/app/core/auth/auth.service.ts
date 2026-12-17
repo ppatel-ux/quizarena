@@ -1,4 +1,6 @@
+import { DOCUMENT } from '@angular/common';
 import {
+  DestroyRef,
   Injectable,
   inject,
   signal,
@@ -30,14 +32,24 @@ import {
   UserRole
 } from './auth.model';
 
+export type SessionExpirationReason =
+  | 'local-expiration'
+  | 'server-expiration'
+  | 'invalid-token'
+  | 'account-deactivated';
+  
 @Injectable({
   providedIn: 'root'
 })
 export class AuthService {
   private readonly authApi = inject(AuthApiService);
   private readonly authStorage = inject(AuthStorageService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly document = inject(DOCUMENT);
 
   private readonly restorationTimeoutMs = 10_000;
+  private readonly expirationRetryDelayMs = 60_000;
+  private readonly maxTimeoutMs = 2_147_483_647;
 
   // Authentication state
   private readonly _state = signal<AuthState>({
@@ -55,6 +67,13 @@ export class AuthService {
 
   // Protect against stale authentication responses
   private sessionVersion = 0;
+  private expirationTimer: ReturnType<typeof setTimeout> | null = null;
+  private expirationTimerVersion = 0;
+  private expirationCheck: {
+    session: StoredSession;
+    version: number;
+    promise: Promise<void>;
+  } | null = null;
 
   // Login submission state
   private readonly _isLoggingIn = signal(false);
@@ -67,6 +86,12 @@ export class AuthService {
 
   readonly persistenceWarning =
     this._persistenceWarning.asReadonly();
+
+  private readonly _expirationReason =
+    signal<SessionExpirationReason | null>(null);
+
+  readonly expirationReason =
+    this._expirationReason.asReadonly();
 
   // Derived authentication state
   readonly currentUser = computed<AuthUser | null>(() => {
@@ -84,6 +109,36 @@ export class AuthService {
   readonly isAuthenticated = computed<boolean>(
     () => this.state().status === 'authenticated'
   );
+
+  private readonly handleVisibilityChange = (): void => {
+    if (this.document.visibilityState === 'visible') {
+      this.scheduleExpirationCheck();
+    }
+  };
+
+  private readonly handleWindowFocus = (): void => {
+    this.scheduleExpirationCheck();
+  };
+
+  constructor() {
+    const browserWindow = this.document.defaultView;
+
+    this.document.addEventListener(
+      'visibilitychange',
+      this.handleVisibilityChange
+    );
+    browserWindow?.addEventListener('focus', this.handleWindowFocus);
+
+    this.destroyRef.onDestroy(() => {
+      this.cancelExpirationTimer();
+      this.sessionVersion++;
+      this.document.removeEventListener(
+        'visibilitychange',
+        this.handleVisibilityChange
+      );
+      browserWindow?.removeEventListener('focus', this.handleWindowFocus);
+    });
+  }
 
   // Application startup initialization
   initialize(): Promise<void> {
@@ -119,6 +174,7 @@ export class AuthService {
   }
 
   private startRestoration(): Promise<void> {
+    this.cancelExpirationTimer();
     const version = ++this.sessionVersion;
 
     this._state.set({ status: 'initializing' });
@@ -178,12 +234,6 @@ export class AuthService {
 
     const storedSession = result.session;
 
-    // Reject locally expired sessions before making an API call.
-    if (Date.parse(storedSession.expiresAt) <= Date.now()) {
-      this.clearRejectedSession();
-      return;
-    }
-
     this.session = storedSession;
 
     try {
@@ -198,27 +248,37 @@ export class AuthService {
       );
 
       // Ignore outdated responses.
-      if (version !== this.sessionVersion) {
+      if (!this.isCurrentSession(storedSession, version)) {
         return;
       }
 
       if (!user.active) {
-        this.clearRejectedSession();
+        this.expireSession(
+          storedSession,
+          version,
+          'account-deactivated'
+        );
         return;
       }
 
+      this._expirationReason.set(null);
       this._state.set({
         status: 'authenticated',
         user
       });
+      this.scheduleExpirationTimer(storedSession, version);
 
     } catch (error: unknown) {
-      if (version !== this.sessionVersion) {
+      if (!this.isCurrentSession(storedSession, version)) {
         return;
       }
 
       if (this.isRejectedSession(error)) {
-        this.clearRejectedSession();
+        this.expireSession(
+          storedSession,
+          version,
+          this.getSessionRejectionReason(error, storedSession)
+        );
         return;
       }
 
@@ -237,12 +297,213 @@ export class AuthService {
     );
   }
 
-  private clearRejectedSession(): void {
+  private getSessionRejectionReason(
+    error: unknown,
+    session: StoredSession
+  ): SessionExpirationReason {
+    if (error instanceof HttpErrorResponse) {
+      const code: unknown = error.error?.code;
+
+      if (code === 'TOKEN_EXPIRED') {
+        return 'server-expiration';
+      }
+
+      if (code === 'ACCOUNT_DEACTIVATED') {
+        return 'account-deactivated';
+      }
+    }
+
+    return Date.parse(session.expiresAt) <= Date.now()
+      ? 'local-expiration'
+      : 'invalid-token';
+  }
+
+  private isCurrentSession(
+    session: StoredSession,
+    version: number
+  ): boolean {
+    return (
+      this.sessionVersion === version &&
+      this.session === session
+    );
+  }
+
+  private cancelExpirationTimer(): void {
+    this.expirationTimerVersion++;
+
+    if (this.expirationTimer !== null) {
+      clearTimeout(this.expirationTimer);
+      this.expirationTimer = null;
+    }
+  }
+
+  private scheduleExpirationTimer(
+    session: StoredSession,
+    version: number
+  ): void {
+    this.cancelExpirationTimer();
+
+    if (!this.isCurrentSession(session, version)) {
+      return;
+    }
+
+    const timerVersion = this.expirationTimerVersion;
+    const expiresAt = Date.parse(session.expiresAt);
+
+    if (!Number.isFinite(expiresAt)) {
+      this.expireSession(session, version, 'invalid-token');
+      return;
+    }
+
+    const remainingMs = expiresAt - Date.now();
+    const delayMs = remainingMs > 0
+      ? Math.min(remainingMs, this.maxTimeoutMs)
+      : this.expirationRetryDelayMs;
+
+    this.expirationTimer = setTimeout(() => {
+      if (timerVersion !== this.expirationTimerVersion) {
+        return;
+      }
+
+      this.expirationTimer = null;
+      void this.checkSessionExpiration(session, version);
+    }, delayMs);
+  }
+
+  private scheduleExpirationCheck(): void {
+    const status = this.state().status;
+
+    if (status !== 'authenticated' && status !== 'unavailable') {
+      return;
+    }
+
+    const session = this.session;
+
+    if (session) {
+      void this.checkSessionExpiration(session, this.sessionVersion);
+    }
+  }
+
+  private checkSessionExpiration(
+    session: StoredSession,
+    version: number
+  ): Promise<void> {
+    if (!this.isCurrentSession(session, version)) {
+      return Promise.resolve();
+    }
+
+    if (
+      this.expirationCheck?.session === session &&
+      this.expirationCheck.version === version
+    ) {
+      return this.expirationCheck.promise;
+    }
+
+    const status = this.state().status;
+
+    if (status !== 'authenticated' && status !== 'unavailable') {
+      return Promise.resolve();
+    }
+
+    const expiresAt = Date.parse(session.expiresAt);
+
+    if (!Number.isFinite(expiresAt)) {
+      this.expireSession(session, version, 'invalid-token');
+      return Promise.resolve();
+    }
+
+    if (expiresAt > Date.now()) {
+      this.scheduleExpirationTimer(session, version);
+      return Promise.resolve();
+    }
+
+    this.cancelExpirationTimer();
+    this._state.set({ status: 'initializing' });
+
+    const operation = firstValueFrom(
+      this.authApi
+        .getCurrentUser(session.accessToken)
+        .pipe(
+          timeout({
+            first: this.restorationTimeoutMs
+          })
+        )
+    )
+      .then(user => {
+        if (!this.isCurrentSession(session, version)) {
+          return;
+        }
+
+        if (!user.active) {
+          this.expireSession(
+            session,
+            version,
+            'account-deactivated'
+          );
+          return;
+        }
+
+        this._expirationReason.set(null);
+        this._state.set({
+          status: 'authenticated',
+          user
+        });
+        this.scheduleExpirationTimer(session, version);
+      })
+      .catch((error: unknown) => {
+        if (!this.isCurrentSession(session, version)) {
+          return;
+        }
+
+        if (this.isRejectedSession(error)) {
+          this.expireSession(
+            session,
+            version,
+            this.getSessionRejectionReason(error, session)
+          );
+          return;
+        }
+
+        this._state.set({
+          status: 'unavailable',
+          message: this.getRestorationErrorMessage(error)
+        });
+        this.scheduleExpirationTimer(session, version);
+      })
+      .finally(() => {
+        if (
+          this.expirationCheck?.session === session &&
+          this.expirationCheck.version === version
+        ) {
+          this.expirationCheck = null;
+        }
+      });
+
+    this.expirationCheck = {
+      session,
+      version,
+      promise: operation
+    };
+
+    return operation;
+  }
+
+  private expireSession(
+    session: StoredSession,
+    version: number,
+    reason: SessionExpirationReason
+  ): void {
+    if (!this.isCurrentSession(session, version)) {
+      return;
+    }
+
+    this.cancelExpirationTimer();
     this.sessionVersion++;
     this.session = null;
+    this.initialized = true;
+    this._expirationReason.set(reason);
 
     const result = this.authStorage.removeSession();
-
     this._persistenceWarning.set(
       result.success ? null : result.message
     );
@@ -300,6 +561,8 @@ export class AuthService {
       this._isLoggingIn.set(true);
       this._persistenceWarning.set(null);
 
+      this.cancelExpirationTimer();
+      this.session = null;
       const version = ++this.sessionVersion;
 
       return defer(() => this.authApi.login(credentials)).pipe(
@@ -307,6 +570,12 @@ export class AuthService {
           if (version !== this.sessionVersion) {
             throw new Error(
               'This login request is no longer current.'
+            );
+          }
+
+          if (!Number.isFinite(Date.parse(response.expiresAt))) {
+            throw new Error(
+              'The server returned an invalid session expiration time.'
             );
           }
 
@@ -328,11 +597,13 @@ export class AuthService {
           }
 
           this.initialized = true;
+          this._expirationReason.set(null);
 
           this._state.set({
             status: 'authenticated',
             user: response.user
           });
+          this.scheduleExpirationTimer(session, version);
         }),
 
         map(response => response.user),
