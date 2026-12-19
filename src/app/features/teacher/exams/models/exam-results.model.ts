@@ -13,6 +13,7 @@ export interface ExamStats {
 }
 
 export interface StudentAttempt {
+  attemptId: number | null;
   student: Pick<AuthUser, 'id' | 'name' | 'email' | 'className'>;
   status: 'not-started' | 'in-progress' | 'submitted' | 'auto-submitted';
   submittedAt: string | null;

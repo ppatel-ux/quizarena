@@ -140,6 +140,14 @@
                   } @else if (row.resultStatus === 'pending-review') {
                     {{ row.passed ? 'Passed' : 'Failed' }} (provisional)
                     <small class="pending">Pending review ({{ row.pendingReviewCount }})</small>
+                    <button
+                      mat-button
+                      [disabled]="loadingRows() || !row.attemptId"
+                      [attr.aria-label]="'Review answers for ' + row.student.name"
+                      (click)="review(row)"
+                    >
+                      Review answers
+                    </button>
                   } @else {
                     <strong [class.failed]="!row.passed">{{
                       row.passed ? 'Passed' : 'Failed'

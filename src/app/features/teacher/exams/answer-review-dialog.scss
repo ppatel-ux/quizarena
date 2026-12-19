@@ -1,0 +1,62 @@
+mat-dialog-content {
+  overflow-wrap: anywhere;
+}
+p,
+h3,
+h4,
+ul {
+  margin: 0;
+}
+p,
+li {
+  white-space: pre-wrap;
+}
+h4 {
+  margin: 12px 0 4px;
+}
+h3,
+h4,
+strong {
+  color: var(--qa-color-text);
+}
+ul {
+  padding-left: 20px;
+}
+.summary,
+.response {
+  padding: 12px;
+  background: var(--qa-color-surface-raised);
+  border-radius: var(--qa-radius-md);
+}
+section,
+.summary,
+[role='alert'],
+mat-progress-bar {
+  margin-top: 16px;
+}
+section {
+  padding-top: 16px;
+  border-top: 1px solid var(--qa-color-border);
+}
+[role='alert'] {
+  color: var(--qa-color-error);
+}
+[role='status'] {
+  margin-top: 8px;
+  color: var(--qa-color-primary);
+}
+.actions {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+mat-form-field {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.actions button {
+  min-height: 44px;
+  margin-top: 6px;
+}

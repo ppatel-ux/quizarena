@@ -3,6 +3,7 @@ import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -10,7 +11,8 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { debounceTime, finalize, Subscription } from 'rxjs';
-import { ExamAttemptsPage, ExamStats } from './models/exam-results.model';
+import { AnswerReviewDialog } from './answer-review-dialog';
+import { ExamAttemptsPage, ExamStats, StudentAttempt } from './models/exam-results.model';
 import { TeacherExamSummary } from './models/teacher-exams.model';
 import { TeacherExamsApiService } from './teacher-exams-api.service';
 
@@ -32,6 +34,7 @@ import { TeacherExamsApiService } from './teacher-exams-api.service';
 })
 export class ExamResultsPage {
   private readonly api = inject(TeacherExamsApiService);
+  private readonly dialog = inject(MatDialog);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private examRequest?: Subscription;
@@ -105,6 +108,7 @@ export class ExamResultsPage {
   loadStats() {
     const exam = this.exam();
     if (!exam) return;
+    this.statsRequest?.unsubscribe();
     this.statsError.set('');
     this.statsRequest = this.api
       .getStats(exam.id)
@@ -142,9 +146,29 @@ export class ExamResultsPage {
         finalize(() => this.loadingRows.set(false)),
       )
       .subscribe({
-        next: (response) => this.attempts.set(response),
+        next: (response) => {
+          this.attempts.set(response);
+          // A final grade can remove the last student on a filtered page.
+          if (pageIndex > 0 && !response.data.length) {
+            this.loadRows(Math.max(0, response.meta.totalPages - 1));
+          }
+        },
         error: (error: Error) => this.rowsError.set(error.message || 'Could not load students.'),
       });
+  }
+
+  review(row: StudentAttempt) {
+    if (!row.attemptId || row.resultStatus !== 'pending-review') return;
+    const dialog = this.dialog.open(AnswerReviewDialog, {
+      data: row,
+      width: '620px',
+      maxWidth: '94vw',
+      autoFocus: 'dialog',
+    });
+    dialog.componentInstance.resultChanged.subscribe(() => {
+      this.loadRows();
+      this.loadStats();
+    });
   }
 
   duration(seconds: number | null) {

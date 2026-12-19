@@ -1,0 +1,81 @@
+<h2 mat-dialog-title>Review answers</h2>
+<mat-dialog-content>
+  <strong>{{ row.student.name }}</strong>
+  <p>{{ row.student.email }}</p>
+
+  @if (loading() || savingId() !== null) {
+    <mat-progress-bar mode="indeterminate" aria-label="Updating review" />
+  }
+  @if (error()) {
+    <div role="alert">
+      <p>{{ error() }}</p>
+      <button mat-stroked-button (click)="load()">Reload answers</button>
+    </div>
+  } @else if (!loading() && result(); as exam) {
+    <p class="summary">
+      {{ exam.score }} / {{ exam.totalMarks }} · {{ exam.percentage }}% ·
+      {{ exam.passed ? 'Passed' : 'Failed' }}
+      @if (exam.resultStatus === 'pending-review') {
+        (provisional) · {{ exam.pendingReviewCount }} pending review
+      } @else {
+        · Final
+      }
+    </p>
+    <div role="status">
+      {{ message() }}
+      @if (!exam.pendingReviewCount) {
+        No answers are waiting for review.
+      }
+    </div>
+
+    @for (question of exam.questions; track question.questionId) {
+      @if (question.outcome === 'pending-review') {
+        @let control = marks[question.questionId];
+        <section>
+          <h3>Question {{ question.number }}</h3>
+          <p>{{ question.text }}</p>
+          <h4>Student response</h4>
+          <p class="response">{{ question.yourAnswer?.text || 'No response' }}</p>
+          <h4>Accepted answers</h4>
+          <ul>
+            @for (answer of question.correctAnswer.acceptedAnswers; track $index) {
+              <li>{{ answer }}</li>
+            }
+          </ul>
+          @if (question.correctAnswer.caseSensitive) {
+            <p>Case sensitive</p>
+          }
+          <div class="actions">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Marks out of {{ question.marks }}</mat-label>
+              <input
+                matInput
+                type="number"
+                min="0"
+                [max]="question.marks"
+                step="any"
+                [formControl]="control"
+                [readonly]="savingId() !== null"
+                [attr.aria-label]="'Marks for question ' + question.number"
+                required
+              />
+              <mat-error>{{
+                control.getError('server') || 'Enter marks from 0 to ' + question.marks + '.'
+              }}</mat-error>
+            </mat-form-field>
+            <button
+              mat-flat-button
+              [disabled]="savingId() !== null || control.invalid"
+              (click)="save(question)"
+            >
+              {{ savingId() === question.questionId ? 'Saving…' : 'Save marks' }}
+            </button>
+          </div>
+        </section>
+      }
+    }
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button mat-dialog-close [disabled]="savingId() !== null">Close</button>
+</mat-dialog-actions>

@@ -4,6 +4,7 @@ import { map, Observable } from 'rxjs';
 
 import { API_BASE_URL } from '../../../core/http/api-base-url.token';
 import { SKIP_GLOBAL_NOTIFICATIONS } from '../../../core/http/notification-context.token';
+import type { ExamResult } from '../../student/results/result.model';
 import type { ExamAttemptsPage, ExamStats } from './models/exam-results.model';
 import {
   TeacherClassListResponse,
@@ -65,6 +66,14 @@ export class TeacherExamsApiService {
           return parsed;
         }),
       );
+  }
+
+  awardMarks(attemptId: number, questionId: number, marksAwarded: number) {
+    return this.http.patch<ExamResult>(
+      `${this.apiBaseUrl}/attempts/${attemptId}/answers/${questionId}/marks`,
+      { marksAwarded },
+      { context: this.context },
+    );
   }
 
   getStats(examId: number) {
