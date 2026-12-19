@@ -4,6 +4,7 @@ import { map, Observable } from 'rxjs';
 
 import { API_BASE_URL } from '../../../core/http/api-base-url.token';
 import { SKIP_GLOBAL_NOTIFICATIONS } from '../../../core/http/notification-context.token';
+import type { ExamAttemptsPage, ExamStats } from './models/exam-results.model';
 import {
   TeacherClassListResponse,
   TeacherExamDetail,
@@ -64,6 +65,19 @@ export class TeacherExamsApiService {
           return parsed;
         }),
       );
+  }
+
+  getStats(examId: number) {
+    return this.http.get<ExamStats>(`${this.apiBaseUrl}/exams/${examId}/stats`, {
+      context: this.context,
+    });
+  }
+
+  getAttempts(examId: number, params: Record<string, string | number>) {
+    return this.http.get<ExamAttemptsPage>(`${this.apiBaseUrl}/exams/${examId}/attempts`, {
+      params,
+      context: this.context,
+    });
   }
 
   getExam(examId: number): Observable<TeacherExamDetail> {

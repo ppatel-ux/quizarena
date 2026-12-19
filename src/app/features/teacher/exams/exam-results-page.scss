@@ -1,0 +1,116 @@
+:host {
+  display: block;
+  max-width: 1280px;
+  margin: auto;
+  color: var(--qa-color-text);
+}
+
+h1,
+h2,
+p,
+dd {
+  margin: 0;
+}
+header {
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+h1 {
+  font: var(--qa-font-heading);
+}
+h2,
+dd {
+  font: var(--qa-font-title);
+}
+p,
+dt,
+small {
+  color: var(--qa-color-text-secondary);
+}
+small {
+  display: block;
+  font-weight: 400;
+  margin-top: 4px;
+  font-size: 0.8125rem;
+}
+.panel {
+  border: 1px solid var(--qa-color-border);
+  border-radius: var(--qa-radius-lg);
+  overflow: hidden;
+}
+.overview {
+  background: var(--qa-color-surface);
+  padding: 20px;
+  margin-bottom: 24px;
+}
+dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  gap: 16px;
+  margin: 20px 0 0;
+}
+dd {
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.overview p {
+  margin-top: 8px;
+}
+.notice,
+.pending {
+  color: var(--qa-color-on-warning-container);
+  background: var(--qa-color-warning-container);
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+.filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 16px 0;
+}
+mat-form-field {
+  flex: 1 1 145px;
+  min-width: 0;
+}
+mat-form-field:first-child {
+  flex: 2 1 220px;
+}
+.scroll {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+thead {
+  background: var(--qa-color-surface);
+}
+th,
+td {
+  padding: 14px 12px;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--qa-color-border);
+  font-variant-numeric: tabular-nums;
+}
+tbody th {
+  min-width: 165px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+strong {
+  color: var(--qa-color-primary);
+}
+.failed {
+  color: var(--qa-color-error);
+}
+.message {
+  padding: 32px 12px;
+  text-align: center;
+  white-space: normal;
+}
+.message button {
+  margin-top: 12px;
+}

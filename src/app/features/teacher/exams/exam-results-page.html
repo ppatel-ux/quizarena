@@ -1,0 +1,179 @@
+<a mat-button routerLink="/teacher/exams">Back to exams</a>
+@if (error()) {
+  <div class="message" role="alert">
+    <p>{{ error() }}</p>
+    <button mat-stroked-button (click)="loadExam()">Retry</button>
+  </div>
+} @else if (exam(); as current) {
+  <header>
+    <p>Exam results</p>
+    <h1>{{ current.title }}</h1>
+  </header>
+
+  <section class="panel overview" aria-label="Exam statistics">
+    @if (statsError()) {
+      <div role="alert">
+        {{ statsError() }} <button mat-button (click)="loadStats()">Retry statistics</button>
+      </div>
+    } @else if (stats(); as summary) {
+      <h2>All submissions ({{ summary.submitted }})</h2>
+      <p>Out of {{ summary.totalMarks }} marks · Pass mark {{ summary.passPercentage }}%</p>
+      <dl>
+        <div>
+          <dt>Average score</dt>
+          <dd>{{ summary.averageScore ?? '—' }}</dd>
+        </div>
+        <div>
+          <dt>Highest score</dt>
+          <dd>{{ summary.highestScore ?? '—' }}</dd>
+        </div>
+        <div>
+          <dt>Lowest score</dt>
+          <dd>{{ summary.lowestScore ?? '—' }}</dd>
+        </div>
+        <div>
+          <dt>Pass rate</dt>
+          <dd>{{ summary.passRate === null ? '—' : summary.passRate + '%' }}</dd>
+        </div>
+      </dl>
+      @if (summary.pendingReview) {
+        <p class="notice">
+          {{ summary.pendingReview }}
+          {{ summary.pendingReview === 1 ? 'submission is' : 'submissions are' }} pending review.
+          Scores and pass rate may change.
+        </p>
+      } @else if (!summary.submitted) {
+        <p>No students have submitted this exam yet.</p>
+      }
+    } @else {
+      <mat-progress-bar mode="indeterminate" aria-label="Loading statistics" />
+    }
+  </section>
+
+  <h2>Student results</h2>
+  <div class="filters" [formGroup]="filters">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Search name or email</mat-label>
+      <input matInput type="search" autocomplete="off" formControlName="q" />
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Class</mat-label>
+      <mat-select formControlName="classId">
+        <mat-option value="">All classes</mat-option>
+        @for (group of current.classes; track group.id) {
+          <mat-option [value]="group.id.toString()">{{ group.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Attempt</mat-label>
+      <mat-select formControlName="status">
+        <mat-option value="">All attempts</mat-option>
+        <mat-option value="not-started">Not started</mat-option>
+        <mat-option value="in-progress">In progress</mat-option>
+        <mat-option value="submitted">Submitted</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Review</mat-label>
+      <mat-select formControlName="resultStatus">
+        <mat-option value="">All reviews</mat-option>
+        <mat-option value="pending-review">Pending review</mat-option>
+        <mat-option value="final">Final</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Result</mat-label>
+      <mat-select formControlName="passed">
+        <mat-option value="">All results</mat-option>
+        <mat-option value="true">Passed</mat-option>
+        <mat-option value="false">Failed</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <button mat-button (click)="filters.reset()">Clear filters</button>
+  </div>
+
+  <section class="panel" [attr.aria-busy]="loadingRows()">
+    @if (loadingRows()) {
+      <mat-progress-bar mode="indeterminate" aria-label="Loading student results" />
+    }
+    @if (rowsError()) {
+      <div class="message" role="alert">
+        <p>{{ rowsError() }}</p>
+        <button mat-stroked-button (click)="loadRows()">Retry students</button>
+      </div>
+    } @else if (attempts(); as page) {
+      <div class="scroll">
+        <table
+          aria-label="Student results"
+          matSort
+          matSortDisableClear
+          [matSortActive]="sort.active"
+          [matSortDirection]="sort.direction"
+          (matSortChange)="sort = $event; loadRows(0)"
+        >
+          <thead>
+            <tr>
+              <th mat-sort-header="name">Student</th>
+              <th>Class</th>
+              <th mat-sort-header="status">Attempt</th>
+              <th mat-sort-header="score">Score</th>
+              <th mat-sort-header="percentage">Percentage</th>
+              <th>Result</th>
+              <th mat-sort-header="timeTaken">Time taken</th>
+              <th mat-sort-header="submittedAt">Submitted</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of page.data; track row.student.id) {
+              <tr>
+                <th scope="row">
+                  {{ row.student.name }}<small>{{ row.student.email }}</small>
+                </th>
+                <td>{{ row.student.className ?? 'Unassigned' }}</td>
+                <td>{{ statuses[row.status] }}</td>
+                <td>{{ row.score === null ? '—' : row.score + ' / ' + row.totalMarks }}</td>
+                <td>{{ row.percentage === null ? '—' : row.percentage + '%' }}</td>
+                <td>
+                  @if (row.passed === null) {
+                    —
+                  } @else if (row.resultStatus === 'pending-review') {
+                    {{ row.passed ? 'Passed' : 'Failed' }} (provisional)
+                    <small class="pending">Pending review ({{ row.pendingReviewCount }})</small>
+                  } @else {
+                    <strong [class.failed]="!row.passed">{{
+                      row.passed ? 'Passed' : 'Failed'
+                    }}</strong>
+                  }
+                </td>
+                <td>{{ duration(row.timeTakenSeconds) }}</td>
+                <td>{{ (row.submittedAt | date: 'medium') ?? '—' }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="8" class="message" role="status">
+                  {{
+                    filters.dirty
+                      ? 'No students match these filters.'
+                      : 'No students are assigned to this exam.'
+                  }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <mat-paginator
+        aria-label="Student result pages"
+        [length]="page.meta.total"
+        [pageIndex]="pageIndex"
+        [pageSize]="pageSize"
+        [pageSizeOptions]="[5, 10, 25, 50]"
+        [disabled]="loadingRows()"
+        (page)="changePage($event)"
+      />
+    }
+  </section>
+} @else {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading exam" />
+}

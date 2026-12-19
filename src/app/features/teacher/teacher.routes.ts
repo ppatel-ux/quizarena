@@ -2,10 +2,6 @@ import { Routes } from '@angular/router';
 
 import { canDeactivateGuard } from '../../core/guards/can-deactivate.guard';
 
-const loadTemporaryPage = () =>
-  import('../../core/routing/temporary-route-page/temporary-route-page')
-    .then(module => module.TemporaryRoutePage);
-
 export const TEACHER_ROUTES: Routes = [
   {
     path: 'question-bank',
@@ -56,7 +52,7 @@ export const TEACHER_ROUTES: Routes = [
   {
     path: 'exams/:examId/results',
     title: 'Exam results | QuizArena',
-    data: { title: 'Exam results' },
-    loadComponent: loadTemporaryPage
+    loadComponent: () =>
+      import('./exams/exam-results-page').then(module => module.ExamResultsPage)
   }
 ];
