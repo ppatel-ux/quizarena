@@ -1,3 +1,4 @@
+import { restoreManualAttempts } from './restore-manual-attempts.js';
 import fs from 'node:fs';
 import { createApp } from './app.js';
 import { settings } from './config.js';
@@ -18,11 +19,8 @@ try {
   process.exit(1);
 }
 
-const { app, attemptService } = createApp({ db, settings });
-
-// Finish attempts whose time ran out, even if the student never comes back.
-const finished = attemptService.sweep();
-setInterval(() => attemptService.sweep(), 10_000).unref();
+restoreManualAttempts(db);
+const { app } = createApp({ db, settings });
 
 const server = app.listen(settings.port, () => {
   const base = `http://localhost:${settings.port}`;
@@ -45,7 +43,6 @@ const server = app.listen(settings.port, () => {
       `  Chaos        ${chaosLine}`,
       `  Token life   ${settings.tokenTtlMinutes} minutes`,
       '  Data         data/db.json  (stop the server, then "npm run reset" for fresh data)',
-      finished ? `  Auto-submitted ${finished} attempt(s) whose time ran out while the server was off.` : null,
       '',
       `Demo accounts (password for all: ${DEMO_PASSWORD})`,
       line('admin@quizarena.test', 'manages users and classes'),

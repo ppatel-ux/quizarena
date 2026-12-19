@@ -7,7 +7,6 @@
 //                      0 marks until a teacher marks it.
 // negative marking   : the deduction applies to wrong single, multiple and true/false answers only.
 //                      The total never goes below 0.
-import { ATTEMPT_GRACE_SECONDS } from './domain.js';
 
 export const round2 = (value) => Math.round(value * 100) / 100;
 
@@ -81,18 +80,19 @@ export function computeResult(exam, attempt) {
 }
 
 export const deadlineOf = (attempt) => Date.parse(attempt.expiresAt);
-export const isPastGrace = (attempt, now = Date.now()) => now > deadlineOf(attempt) + ATTEMPT_GRACE_SECONDS * 1000;
 
 /**
- * Ends an attempt and marks it. Submitted after the deadline (inside the grace period) or
- * finished by the server = "auto-submitted". Time taken never exceeds the time allowed.
+ * Ends an attempt after the student submits it. Time taken never exceeds the exam duration.
  */
 export function finalizeAttempt(attempt, exam, now = Date.now()) {
   const deadline = deadlineOf(attempt);
-  const submittedMs = isPastGrace(attempt, now) ? deadline : now;
-  attempt.status = now > deadline ? 'auto-submitted' : 'submitted';
-  attempt.submittedAt = new Date(submittedMs).toISOString();
-  attempt.timeTakenSeconds = Math.max(0, Math.round((Math.min(submittedMs, deadline) - Date.parse(attempt.startedAt)) / 1000));
+  const submittedMs = Math.min(now, deadline);
+  attempt.status = 'submitted';
+  attempt.submittedAt = new Date(now).toISOString();
+  attempt.timeTakenSeconds = Math.max(
+    0,
+    Math.round((submittedMs - Date.parse(attempt.startedAt)) / 1000),
+  );
   attempt.result = computeResult(exam, attempt);
   return attempt;
 }

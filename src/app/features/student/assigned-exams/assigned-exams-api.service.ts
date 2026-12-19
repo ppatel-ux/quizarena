@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 
 import { API_BASE_URL } from '../../../core/http/api-base-url.token';
 import { SKIP_GLOBAL_NOTIFICATIONS } from '../../../core/http/notification-context.token';
-import type { PaginationMeta } from '../../teacher/models/pagination.model';
+import type { PaginationMeta } from '../../../shared/models/pagination.model';
 import type { AttemptSubmissionResponse } from '../exam-attempt/models/exam-attempt.model';
 import { AssignedExamsResponse } from './models/assigned-exams.model';
 

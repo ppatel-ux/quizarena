@@ -135,16 +135,16 @@
                         </div>
                       } @else if (section.id === 'expired') {
                         <p class="state-detail">
-                          The server deadline has passed. This attempt cannot be resumed.
+                          Editing has ended. Review your answers and submit your exam.
                         </p>
                         <div class="exam-actions">
                           <button
                             mat-button
                             type="button"
                             [disabled]="isLoading() || activeOperation() !== null"
-                            (click)="refresh()"
+                            (click)="resumeAttempt(exam)"
                           >
-                            Refresh status
+                            Review and submit
                           </button>
                         </div>
                       } @else if (section.id === 'available') {

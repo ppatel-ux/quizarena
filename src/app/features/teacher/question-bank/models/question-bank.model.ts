@@ -1,4 +1,5 @@
-import { PaginationMeta } from '../../models/pagination.model';
+import { isRecord, isPositiveInteger, isNonNegativeInteger, isDateString } from '../../../../shared/models/api-validation';
+import { PaginationMeta, parsePageMeta } from '../../../../shared/models/pagination.model';
 
 export type QuestionType = 'single' | 'multiple' | 'truefalse' | 'text';
 export type QuestionDifficulty = 'easy' | 'medium' | 'hard';
@@ -132,22 +133,6 @@ export interface QuestionListResponse {
   readonly meta: PaginationMeta;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isPositiveInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
-}
-
-function isNonNegativeInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-}
-
-function isDateString(value: unknown): value is string {
-  return typeof value === 'string' && Number.isFinite(Date.parse(value));
-}
-
 function parseQuestionBase(value: Record<string, unknown>): QuestionBase | null {
   const { id, subjectId, subject, topic, difficulty, text, marks, status, createdBy, createdAt, updatedAt, usage } =
     value;
@@ -266,22 +251,15 @@ export function parseQuestionListResponse(value: unknown): QuestionListResponse 
   if (!isRecord(value) || !Array.isArray(value['data']) || !isRecord(value['meta'])) {
     return null;
   }
-  const { page, limit, total, totalPages } = value['meta'];
-  if (
-    !isPositiveInteger(page) ||
-    !isPositiveInteger(limit) ||
-    !isNonNegativeInteger(total) ||
-    !isPositiveInteger(totalPages)
-  ) {
-    return null;
-  }
+  const meta = parsePageMeta(value['meta']);
+  if (!meta) return null;
   const data = value['data'].map(parseTeacherQuestion);
   if (data.some((question) => question === null)) {
     return null;
   }
   return {
     data: data as TeacherQuestion[],
-    meta: { page, limit, total, totalPages },
+    meta,
   };
 }
 

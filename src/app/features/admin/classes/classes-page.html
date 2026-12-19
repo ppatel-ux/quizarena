@@ -11,7 +11,7 @@
         <input matInput formControlName="name" autocomplete="off" required />
         <mat-error>{{ name.getError('server') || 'Enter 2 to 40 characters.' }}</mat-error>
       </mat-form-field>
-      <button mat-flat-button type="submit">Create class</button>
+      <button mat-flat-button type="submit" [disabled]="busy() || !!error()">Create class</button>
     </form>
 
     @if (error()) {
@@ -66,7 +66,9 @@
             Students can belong to one class. Remove them from their current class before adding
             them here.
           </p>
-          @if (available().length) {
+          @if (!group.teacherIds.length) {
+            <p>Assign a teacher and save before adding students.</p>
+          } @else if (available().length) {
             <div class="controls">
               <mat-form-field appearance="outline" subscriptSizing="dynamic">
                 <mat-label>Unassigned student</mat-label>

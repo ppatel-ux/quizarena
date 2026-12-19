@@ -1,8 +1,8 @@
 import { Component, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 
-import type { ConfirmationDialogData } from '../models/confirmation-dialog.model';
+import type { ConfirmationDialogData } from './confirmation-dialog.model';
 
 @Component({
   selector: 'app-confirmation-dialog',
@@ -21,6 +21,5 @@ import type { ConfirmationDialogData } from '../models/confirmation-dialog.model
   `,
 })
 export class ConfirmationDialog {
-  private readonly dialogRef = inject<MatDialogRef<ConfirmationDialog, boolean>>(MatDialogRef);
   protected readonly data = inject<ConfirmationDialogData>(MAT_DIALOG_DATA);
 }

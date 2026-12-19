@@ -194,7 +194,7 @@ export const UNASSIGNED_STUDENTS = [
   { name: 'Ayaan Qureshi', active: false },
 ];
 
-const STANDARD = 'Answer every question. Each question shows its marks. Your answers are saved automatically, and the exam is submitted automatically when the time runs out.';
+const STANDARD = 'Answer every question. Each question shows its marks. Submit the exam manually when you are finished.';
 
 // Times: { days, hour, minute } relative to today, or { minutesAgo }.
 export const EXAMS = [

@@ -1,0 +1,24 @@
+<nav aria-label="Question palette">
+  <h2>Questions</h2>
+  <ul aria-label="Question status legend">
+    <li><span class="tile answered" aria-hidden="true"></span>Answered</li>
+    <li><span class="tile" aria-hidden="true"></span>Unanswered</li>
+    <li><span class="tile review" aria-hidden="true"></span>Marked for review</li>
+  </ul>
+  <div class="grid">
+    @for (item of items(); track item.questionId) {
+      <button
+        type="button"
+        class="tile"
+        [class.answered]="item.isAnswered && !item.isMarkedForReview"
+        [class.review]="item.isMarkedForReview"
+        [attr.aria-current]="item.isCurrent ? 'step' : null"
+        [attr.aria-label]="accessibleLabel(item)"
+        [title]="accessibleLabel(item)"
+        (click)="questionSelected.emit(item.questionId)"
+      >
+        {{ item.questionNumber }}
+      </button>
+    }
+  </div>
+</nav>

@@ -22,38 +22,33 @@ Tested**; do not infer runtime behavior from a successful compile.
 - [ ] Navigate Previous/Next and use the palette; verify answers and review marks persist.
 - [ ] Clear answers and verify answered/unanswered/review counts.
 
-## Autosave and recovery
+## Local recovery
 
 - [ ] Inspect browser storage and confirm database `quizarena` and store `attempt-recovery` are
   created with compound user/attempt keys.
 - [ ] Edit each question type, clear an answer, and change review marks. Confirm recovery records
   contain pending changes and no credentials or answer-key data.
 - [ ] Refresh or close/reopen with pending changes. Confirm the page checks the backend before
-  restoring and resumes autosave only for compatible changes.
+  restoring compatible changes.
 - [ ] Change a question in another tab/device before recovery. Confirm a baseline conflict leaves
   the server answer active until the student explicitly chooses local recovery.
-- [ ] Simulate backend autosave failure, then recover connectivity. Confirm local recovery remains
-  independent and is removed only after server confirmation.
+- [ ] Verify editing sends no automatic answer or submission requests.
 - [ ] Test storage blocked, unavailable, quota, and transaction-abort conditions. Confirm the UI
-  warns that local recovery is not guaranteed while backend autosave continues where possible.
+  warns that local recovery is not guaranteed and manual submission remains available.
 - [ ] Log out or expire the session with pending answers; sign in as the same student and resume.
   Confirm another user and another attempt cannot read the record.
 
 ## Timer, navigation and submission
 
 - [ ] Verify deadline accuracy after refresh, backgrounding, device sleep, and a client clock
-  change. Confirm the 30-second backend grace is not shown as extra answering time.
+  change. Confirm editing stops at zero.
 - [ ] Navigate away during an active attempt. Confirm the dialog reports that the timer does not
   pause and shows pending/failed-save information. Verify forced authentication navigation is not
   blocked.
 - [ ] Refresh or close an active attempt and verify the browser-native warning where supported.
 - [ ] Submit manually with answered, unanswered, and review-marked questions. Confirm counts and
-  pending-save warnings; successful submission should navigate to results with history replaced.
-- [ ] Leave pending changes unconfirmed and submit manually. Confirm submission is stopped and
-  editing is restored only while the server still reports an active attempt.
-- [ ] Let the timer expire. Confirm the client does not send a submission request, editing stops
-  immediately, and unconfirmed recovery data is retained. Verify server-side deadline finalization
-  separately through the authoritative attempt status.
+  verify that pending answers are included in the request and results open after confirmation.
+- [ ] Let time expire. Verify the exam remains in progress after restarting the API. Reopen it for review and submit manually.
 - [ ] Simulate lost submission responses, `ALREADY_SUBMITTED`, `ATTEMPT_EXPIRED`, network failure,
   and authentication expiration. Confirm the client checks `GET /attempts/:id` before retrying or
   reporting submission success.

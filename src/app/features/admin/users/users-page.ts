@@ -13,7 +13,9 @@ import { debounceTime, finalize, Subscription } from 'rxjs';
 import { AuthUser, UserRole } from '../../../core/auth/models/auth.models';
 import { ApiError } from '../../../core/models/api-error.model';
 import { NotificationService } from '../../../core/services/notification.service';
-import { ConfirmationDialog } from '../../teacher/dialogs/confirmation-dialog';
+import { closeDialogOnDestroy } from '../../../shared/dialogs/page-dialog';
+import { ConfirmationDialogData } from '../../../shared/dialogs/confirmation-dialog.model';
+import { ConfirmationDialog } from '../../../shared/dialogs/confirmation-dialog';
 import { UserFormDialog } from './user-form-dialog';
 import { UsersApiService } from './users-api.service';
 
@@ -94,9 +96,12 @@ export class UsersPage {
   }
 
   openForm(user: AuthUser | null = null) {
-    this.dialog
-      .open(UserFormDialog, { data: user, width: '460px', maxWidth: '94vw' })
-      .afterClosed()
+    closeDialogOnDestroy(
+      this.dialog.open<UserFormDialog, AuthUser | null, boolean>(UserFormDialog, {
+        data: user, width: '460px', maxWidth: '94vw',
+      }),
+      this.destroyRef,
+    ).afterClosed()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((saved) => {
         if (!saved) return;
@@ -107,15 +112,16 @@ export class UsersPage {
 
   confirmStatus(user: AuthUser) {
     const action = user.active ? 'Deactivate' : 'Reactivate';
-    this.dialog
-      .open(ConfirmationDialog, {
+    closeDialogOnDestroy(
+      this.dialog.open<ConfirmationDialog, ConfirmationDialogData, boolean>(ConfirmationDialog, {
         data: {
           title: action + ' user?',
           message: action + ' ' + user.name + ' (' + user.email + ')?',
           confirmLabel: action,
         },
-      })
-      .afterClosed()
+      }),
+      this.destroyRef,
+    ).afterClosed()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((confirmed) => {
         if (confirmed) this.changeStatus(user);

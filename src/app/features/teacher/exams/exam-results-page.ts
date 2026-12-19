@@ -11,6 +11,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { debounceTime, finalize, Subscription } from 'rxjs';
+import { closeDialogOnDestroy } from '../../../shared/dialogs/page-dialog';
 import { AnswerReviewDialog } from './answer-review-dialog';
 import { ExamAttemptsPage, ExamStats, StudentAttempt } from './models/exam-results.model';
 import { TeacherExamSummary } from './models/teacher-exams.model';
@@ -60,7 +61,6 @@ export class ExamResultsPage {
     'not-started': 'Not started',
     'in-progress': 'In progress',
     submitted: 'Submitted',
-    'auto-submitted': 'Auto-submitted',
   };
   sort: Sort = { active: 'name', direction: 'asc' };
   pageIndex = 0;
@@ -159,15 +159,23 @@ export class ExamResultsPage {
 
   review(row: StudentAttempt) {
     if (!row.attemptId || row.resultStatus !== 'pending-review') return;
-    const dialog = this.dialog.open(AnswerReviewDialog, {
-      data: row,
-      width: '620px',
-      maxWidth: '94vw',
-      autoFocus: 'dialog',
-    });
-    dialog.componentInstance.resultChanged.subscribe(() => {
+    const dialog = closeDialogOnDestroy(
+      this.dialog.open<AnswerReviewDialog, StudentAttempt, void>(AnswerReviewDialog, {
+        data: row,
+        width: '620px',
+        maxWidth: '94vw',
+        autoFocus: 'dialog',
+      }),
+      this.destroyRef,
+    );
+    const reviewSubscription = dialog.componentInstance.resultChanged.subscribe(() => {
       this.loadRows();
       this.loadStats();
+    });
+    const unregister = this.destroyRef.onDestroy(() => reviewSubscription.unsubscribe());
+    dialog.afterClosed().subscribe(() => {
+      reviewSubscription.unsubscribe();
+      unregister();
     });
   }
 

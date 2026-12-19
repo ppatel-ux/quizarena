@@ -1,3 +1,4 @@
+import { isRecord, isPositiveInteger, isDateString } from '../../../../shared/models/api-validation';
 import { AssignedExamDetailResponse } from '../../assigned-exams/models/assigned-exams.model';
 import type {
   AttemptAnswer,
@@ -83,20 +84,12 @@ export interface AttemptSubmissionResponse {
   } | null;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isPositiveInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value > 0;
+export interface AttemptSubmissionRequest {
+  readonly answers: Readonly<Record<string, AttemptAnswerUpdate | null>>;
 }
 
 function isNonNegativeNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0;
-}
-
-function isDateString(value: unknown): value is string {
-  return typeof value === 'string' && Number.isFinite(Date.parse(value));
 }
 
 function parseExamSummary(value: unknown): AttemptExamSummary | null {

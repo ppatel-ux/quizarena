@@ -90,53 +90,53 @@ export class AppShell {
 
   private previousUserId: number | null = null;
 
-  private readonly authRoutingEffect = effect(() => {
-    const invalidation = this.auth.invalidationEvent();
+  constructor() {
+    effect(() => {
+      const invalidation = this.auth.invalidationEvent();
 
-    if (invalidation) {
-      if (this.isRoleRoute(this.router.url)) {
-        if (invalidation.reason === 'manual-logout') {
-          void this.router.navigateByUrl('/login');
-        } else {
-          void this.router.navigate(['/login'], {
-            queryParams: {
-              returnUrl: this.router.url
-            }
-          });
+      if (invalidation) {
+        if (this.isRoleRoute(this.router.url)) {
+          if (invalidation.reason === 'manual-logout') {
+            void this.router.navigateByUrl('/login');
+          } else {
+            void this.router.navigate(['/login'], {
+              queryParams: {
+                returnUrl: this.router.url
+              }
+            });
+          }
         }
+
+        return;
       }
 
-      return;
-    }
+      const state = this.auth.state();
 
-    const state = this.auth.state();
+      if (state.status !== 'authenticated') {
+        return;
+      }
 
-    if (state.status !== 'authenticated') {
-      return;
-    }
+      const rolePrefix = getRolePathPrefix(state.user.role);
+      const currentPrefix = this.getCurrentRoutePrefix();
+      const accountChanged =
+        this.previousUserId !== null &&
+        this.previousUserId !== state.user.id;
 
-    const rolePrefix = getRolePathPrefix(state.user.role);
-    const currentPrefix = this.getCurrentRoutePrefix();
-    const accountChanged =
-      this.previousUserId !== null &&
-      this.previousUserId !== state.user.id;
+      this.previousUserId = state.user.id;
 
-    this.previousUserId = state.user.id;
+      if (accountChanged || currentPrefix !== rolePrefix) {
+        void this.router.navigateByUrl(
+          getRoleDefaultRoute(state.user.role)
+        );
+      }
+    });
 
-    if (accountChanged || currentPrefix !== rolePrefix) {
-      void this.router.navigateByUrl(
-        getRoleDefaultRoute(state.user.role)
-      );
-    }
-  });
+    effect(() => {
+      if (this.isHandset()) {
+        this._mobileNavigationOpen.set(false);
+      }
+    });
 
-  private readonly closeMobileNavigationOnBreakpointEffect = effect(() => {
-    if (this.isHandset()) {
-      this._mobileNavigationOpen.set(false);
-    }
-  });
-
-  constructor() {
     this.router.events
       .pipe(
         filter(

@@ -8,6 +8,7 @@ import { SKIP_GLOBAL_LOADING } from '../../../core/http/loading.interceptor';
 import { SKIP_GLOBAL_NOTIFICATIONS } from '../../../core/http/notification-context.token';
 import {
   AttemptSubmissionResponse,
+  AttemptSubmissionRequest,
   StudentAttemptResponse,
   StudentExamDetailResponse,
 } from './models/exam-attempt.model';
@@ -34,10 +35,13 @@ export class StudentExamAttemptApiService {
     });
   }
 
-  submitAttempt(attemptId: number): Observable<AttemptSubmissionResponse> {
+  submitAttempt(
+    attemptId: number,
+    request: AttemptSubmissionRequest,
+  ): Observable<AttemptSubmissionResponse> {
     return this.http.post<AttemptSubmissionResponse>(
       `${this.apiBaseUrl}/attempts/${attemptId}/submit`,
-      null,
+      request,
       { context: this.createRequestContext(true) },
     );
   }

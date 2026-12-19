@@ -47,24 +47,9 @@
         The timer begins when the server creates your attempt. Its deadline is the earlier of the
         exam duration and the exam closing time.
       </li>
-      <li>
-        The server clock is authoritative. At the deadline, answer editing stops; the server
-        automatically submits after its in-flight request grace interval.
-      </li>
-      <li>
-        Answers are saved automatically while you work. Browser recovery is best-effort and does
-        not replace server-confirmed saving. Review pending-save warnings before leaving or
-        submitting.
-      </li>
-      <li>
-        The server accepts requests already in progress for up to 30 seconds after the deadline.
-        After that grace period, it automatically submits the answers it has received. This does not
-        extend your exam deadline.
-      </li>
-      <li>
-        You may submit manually before time expires. At the deadline the server automatically
-        submits; leaving the page does not pause the timer.
-      </li>
+      <li>Leaving the page does not pause the timer. At zero, editing stops.</li>
+      <li>Answers stay in this browser until you submit. Use the same browser if you return.</li>
+      <li>Choose Submit exam and confirm to finish, even if time has run out.</li>
     </ul>
   </section>
 </mat-dialog-content>

@@ -12,10 +12,7 @@ import {
 
 import { NotificationService } from '../../../../core/services/notification.service';
 import { AttemptStateService } from '../attempt-state.service';
-import {
-  InProgressAttemptResponse,
-  StudentAttemptResponse,
-} from '../models/exam-attempt.model';
+import { StudentAttemptResponse } from '../models/exam-attempt.model';
 
 const TIMER_CHECK_INTERVAL_MS = 250;
 const WARNING_THRESHOLD_SECONDS = 5 * 60;
@@ -51,37 +48,14 @@ export class ExamTimerService {
   start(response: StudentAttemptResponse): void {
     this.stop();
 
-    if (response.status !== 'in-progress' || !this.state.canEditAnswers()) {
-      return;
-    }
-
-    this.activeAttemptId = response.id;
-    this.resetWarnings();
-
-    if (response.remainingSeconds <= 0) {
-      this.state.expireAttempt();
-      return;
-    }
-
-    this.setDeadline(response.remainingSeconds);
-    this.refreshRemainingTime();
-    if (this.activeAttemptId !== null) {
-      this.tickSubscription = timer(TIMER_CHECK_INTERVAL_MS, TIMER_CHECK_INTERVAL_MS)
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe(() => this.refreshRemainingTime());
-    }
-  }
-
-  resumeFromAuthoritativeResponse(response: InProgressAttemptResponse): void {
-    this.stop();
     if (
+      response.status !== 'in-progress' ||
       response.id !== this.state.attemptId() ||
       !this.state.canEditAnswers() ||
       response.remainingSeconds <= 0
     ) {
       return;
     }
-
     this.activeAttemptId = response.id;
     this.resetWarnings();
     this.setDeadline(response.remainingSeconds);

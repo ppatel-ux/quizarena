@@ -1,25 +1,12 @@
 import { Component, computed, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 
-import type {
-  AttemptAnswer,
-  AttemptAnswerValue,
-  AttemptQuestion,
-} from '../models/question.models';
-import { MultipleChoiceQuestionComponent } from './multiple-choice-question/multiple-choice-question';
+import type { AttemptAnswer, AttemptAnswerValue, AttemptQuestion } from '../models/question.models';
 import { ShortTextQuestionComponent } from './short-text-question/short-text-question';
-import { SingleChoiceQuestionComponent } from './single-choice-question/single-choice-question';
-import { TrueFalseQuestionComponent } from './true-false-question/true-false-question';
 
 @Component({
   selector: 'app-question-renderer',
-  imports: [
-    MatButtonModule,
-    MultipleChoiceQuestionComponent,
-    ShortTextQuestionComponent,
-    SingleChoiceQuestionComponent,
-    TrueFalseQuestionComponent,
-  ],
+  imports: [MatButtonModule, ShortTextQuestionComponent],
   templateUrl: './question-renderer.html',
   styleUrl: './question-renderer.scss',
 })
@@ -48,11 +35,19 @@ export class QuestionRenderer {
 
   protected readonly hasAnswerValue = computed(() => {
     const answer = this.answer();
-    return (
-      answer !== null &&
-      (answer.optionIds !== undefined ||
-        answer.value !== undefined ||
-        answer.text !== undefined)
-    );
+    return Boolean(answer?.optionIds?.length || answer?.text || typeof answer?.value === 'boolean');
   });
+
+  protected toggleOption(id: string, checked: boolean): void {
+    const question = this.question();
+    if (question.type !== 'multiple' || this.disabled() || this.readOnly()) return;
+
+    // Keep the same order as the question, even when choices are clicked out of order.
+    const selected = new Set(this.answer()?.optionIds);
+    if (checked) selected.add(id);
+    else selected.delete(id);
+
+    const optionIds = question.options.map((option) => option.id).filter((id) => selected.has(id));
+    this.answerChange.emit({ optionIds });
+  }
 }

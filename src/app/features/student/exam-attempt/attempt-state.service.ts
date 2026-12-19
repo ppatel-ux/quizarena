@@ -10,7 +10,6 @@ import {
   AttemptQuestion,
   AttemptQuestionProgress,
   StudentAttemptResponse,
-  parseStudentAttemptResponse,
 } from './models/exam-attempt.model';
 
 type AttemptLifecycleStatus = 'idle' | 'in-progress' | 'submitted';
@@ -114,7 +113,6 @@ function toAnswerUpdate(
 
 @Injectable()
 export class AttemptStateService {
-  private readonly localAnswerChangesSubject = new Subject<void>();
   private readonly lifecycleEventsSubject = new Subject<AttemptLifecycleEvent>();
 
   private readonly _attemptId = signal<number | null>(null);
@@ -156,7 +154,6 @@ export class AttemptStateService {
   readonly initializationError = this._initializationError.asReadonly();
   readonly hasExpired = this._hasExpired.asReadonly();
   readonly hasConfirmedSubmission = this._hasConfirmedSubmission.asReadonly();
-  readonly localAnswerChanges$ = this.localAnswerChangesSubject.asObservable();
   readonly lifecycleEvents$ = this.lifecycleEventsSubject.asObservable();
   private readonly recoveryChangesSubject = new Subject<number>();
   readonly recoveryChanges$ = this.recoveryChangesSubject.asObservable();
@@ -169,28 +166,18 @@ export class AttemptStateService {
       !this._hasExpired() &&
       !this._isSubmissionPending(),
   );
-  readonly canSavePendingAnswers = computed(
-    () => this._status() === 'in-progress' && !this._hasExpired(),
+  readonly canSubmit = computed(
+    () => this._status() === 'in-progress' && !this._isSubmissionPending(),
   );
   readonly totalQuestions = computed(() => this._questions().length);
   readonly currentQuestion = computed(
     () => this._questions()[this._currentQuestionIndex()] ?? null,
   );
-  readonly answeredQuestionCount = computed(() => {
-    const answers = this._localAnswers();
-    return this._questions().filter((question) =>
-      isQuestionAnswered(question, answers[String(question.id)]),
-    ).length;
-  });
+  readonly answeredQuestionCount = computed(() => this.questionProgress().filter(item => item.isAnswered).length);
   readonly unansweredQuestionCount = computed(
     () => this.totalQuestions() - this.answeredQuestionCount(),
   );
-  readonly markedForReviewCount = computed(() => {
-    const answers = this._localAnswers();
-    return this._questions().filter(
-      (question) => answers[String(question.id)]?.markedForReview === true,
-    ).length;
-  });
+  readonly markedForReviewCount = computed(() => this.questionProgress().filter(item => item.isMarkedForReview).length);
   readonly answerCompletionPercentage = computed(() => {
     const total = this.totalQuestions();
     return total === 0 ? 0 : Math.round((this.answeredQuestionCount() / total) * 100);
@@ -261,6 +248,23 @@ export class AttemptStateService {
   readonly hasPendingAnswerChanges = computed(
     () => Object.keys(this.pendingAnswerChanges()).length > 0,
   );
+  readonly answersForSubmission = computed(() => {
+    const answers: Record<string, AttemptAnswerUpdate | null> = {
+      ...this.pendingAnswerChanges(),
+    };
+    const questionsById = new Map(
+      this._questions().map((question) => [String(question.id), question] as const),
+    );
+
+    for (const [questionId, answer] of Object.entries(this._localAnswers())) {
+      const question = questionsById.get(questionId);
+      if (question) {
+        answers[questionId] = toAnswerUpdate(question, answer);
+      }
+    }
+
+    return answers;
+  });
   readonly canGoToPreviousQuestion = computed(() => this._currentQuestionIndex() > 0);
   readonly canGoToNextQuestion = computed(
     () => this._currentQuestionIndex() < this.totalQuestions() - 1,
@@ -271,78 +275,36 @@ export class AttemptStateService {
     this._isInitializing.set(true);
   }
 
-  initializeAttempt(response: StudentAttemptResponse): boolean {
-    const validatedResponse = parseStudentAttemptResponse(response);
-
-    if (!validatedResponse) {
-      this.failInitialization('The server returned an invalid exam attempt.');
-      return false;
-    }
-
+  initializeAttempt(response: StudentAttemptResponse): void {
     const savedAnswers =
-      validatedResponse.status === 'in-progress'
-        ? cloneAnswers(validatedResponse.answers)
+      response.status === 'in-progress'
+        ? cloneAnswers(response.answers)
         : {};
 
-    this._attemptId.set(validatedResponse.id);
-    this._examId.set(validatedResponse.examId);
-    this._exam.set(validatedResponse.exam);
+    this._attemptId.set(response.id);
+    this._examId.set(response.examId);
+    this._exam.set(response.exam);
     this._questions.set(
-      validatedResponse.status === 'in-progress' ? validatedResponse.questions : [],
+      response.status === 'in-progress' ? response.questions : [],
     );
     this._currentQuestionIndex.set(0);
     this._serverSavedAnswers.set(savedAnswers);
     this._localAnswers.set(cloneAnswers(savedAnswers));
-    this._status.set(validatedResponse.status);
-    this._hasConfirmedSubmission.set(validatedResponse.status === 'submitted');
+    this._status.set(response.status);
+    this._hasConfirmedSubmission.set(response.status === 'submitted');
     this._isSubmissionPending.set(false);
-    this._startedAt.set(validatedResponse.startedAt);
-    this._expiresAt.set(validatedResponse.expiresAt);
-    this._submittedAt.set(validatedResponse.submittedAt);
-    this._serverTime.set(validatedResponse.serverTime);
-    this._remainingSeconds.set(validatedResponse.remainingSeconds);
-    this._lastSavedAt.set(validatedResponse.lastSavedAt);
+    this._startedAt.set(response.startedAt);
+    this._expiresAt.set(response.expiresAt);
+    this._submittedAt.set(response.submittedAt);
+    this._serverTime.set(response.serverTime);
+    this._remainingSeconds.set(response.remainingSeconds);
+    this._lastSavedAt.set(response.lastSavedAt);
     this._hasExpired.set(
-      validatedResponse.status !== 'in-progress' || validatedResponse.remainingSeconds <= 0,
+      response.status !== 'in-progress' || response.remainingSeconds <= 0,
     );
     this._isInitializing.set(false);
     this._initializationError.set(null);
     this.notifyRecoveryStateChanged();
-    return true;
-  }
-
-  reconcileRecoveryInitialization(
-    attemptId: number,
-    response: StudentAttemptResponse,
-    expectedRevision: number,
-  ): boolean {
-    if (
-      attemptId !== this._attemptId() ||
-      response.id !== attemptId ||
-      expectedRevision !== this._revision()
-    ) {
-      return false;
-    }
-
-    if (response.status !== 'in-progress') {
-      return this.confirmSubmittedResponse(response);
-    }
-    if (response.examId !== this._examId() || this._status() !== 'in-progress') {
-      return false;
-    }
-
-    const answers = cloneAnswers(response.answers);
-    this._serverSavedAnswers.set(answers);
-    this._localAnswers.set(cloneAnswers(answers));
-    this._lastSavedAt.set(response.lastSavedAt);
-    this._serverTime.set(response.serverTime);
-    this._expiresAt.set(response.expiresAt);
-    this.updateRemainingSeconds(response.remainingSeconds);
-    this.notifyRecoveryStateChanged();
-    if (response.remainingSeconds <= 0) {
-      this.expireAttempt();
-    }
-    return true;
   }
 
   restoreRecoveredChanges(
@@ -351,7 +313,7 @@ export class AttemptStateService {
     confirmedAnswers: Readonly<Record<string, AttemptAnswer | null>>,
     forceConflicts = false,
   ): readonly string[] {
-    if (!this.canEditAnswers()) {
+    if (!this.canSubmit()) {
       return [];
     }
 
@@ -435,7 +397,6 @@ export class AttemptStateService {
     }
 
     this._localAnswers.set(restoredAnswers);
-    this.localAnswerChangesSubject.next();
     this.notifyRecoveryStateChanged();
     return [];
   }
@@ -460,7 +421,7 @@ export class AttemptStateService {
   }
 
   beginSubmission(): boolean {
-    if (!this.canEditAnswers()) {
+    if (!this.canSubmit()) {
       return false;
     }
     this._isSubmissionPending.set(true);
@@ -533,6 +494,8 @@ export class AttemptStateService {
       return false;
     }
 
+    // The manual submit request included all pending changes.
+    this._serverSavedAnswers.set(cloneAnswers(this._localAnswers()));
     this._status.set('submitted');
     this._hasConfirmedSubmission.set(true);
     this._isSubmissionPending.set(false);
@@ -555,17 +518,9 @@ export class AttemptStateService {
       return false;
     }
 
-    const key = String(questionId);
-    const currentAnswers = this._localAnswers();
-    const existing = currentAnswers[key];
-    const answerWithReview: AttemptAnswer = {
-      ...answer,
-      ...(existing?.markedForReview === undefined
-        ? {}
-        : { markedForReview: existing.markedForReview }),
-    };
-
-    this.setLocalAnswer(questionId, answerWithReview);
+    // Changing a response leaves its review flag alone.
+    const review = this._localAnswers()[questionId]?.markedForReview;
+    this.setLocalAnswer(questionId, review === undefined ? answer : { ...answer, markedForReview: review });
     return true;
   }
 
@@ -574,18 +529,8 @@ export class AttemptStateService {
       return false;
     }
 
-    const key = String(questionId);
-    const currentAnswers = this._localAnswers();
-    const existing = currentAnswers[key];
-    if (!existing) {
-      return true;
-    }
-
-    const clearedAnswer =
-      existing.markedForReview === undefined
-        ? undefined
-        : { markedForReview: existing.markedForReview };
-    this.setLocalAnswer(questionId, clearedAnswer);
+    const markedForReview = this._localAnswers()[questionId]?.markedForReview;
+    this.setLocalAnswer(questionId, markedForReview === undefined ? undefined : { markedForReview });
     return true;
   }
 
@@ -594,29 +539,14 @@ export class AttemptStateService {
       return false;
     }
 
-    const key = String(questionId);
-    const currentAnswers = this._localAnswers();
-    const existing = currentAnswers[key];
-    const savedReviewState = this._serverSavedAnswers()[key]?.markedForReview;
-
-    if (!markedForReview && savedReviewState !== true) {
-      const updatedAnswer = { ...(existing ?? {}) };
-      delete updatedAnswer.markedForReview;
-      if (savedReviewState === false) {
-        updatedAnswer.markedForReview = false;
-      }
-
-      this.setLocalAnswer(
-        questionId,
-        Object.keys(updatedAnswer).length === 0 ? undefined : updatedAnswer,
-      );
-      return true;
+    const answer = { ...this._localAnswers()[questionId] };
+    // Send false to clear a saved flag. Omit a flag that was never saved.
+    if (markedForReview || this._serverSavedAnswers()[questionId]?.markedForReview !== undefined) {
+      answer.markedForReview = markedForReview;
+    } else {
+      delete answer.markedForReview;
     }
-
-    this.setLocalAnswer(questionId, {
-      ...(existing ?? {}),
-      markedForReview,
-    });
+    this.setLocalAnswer(questionId, Object.keys(answer).length ? answer : undefined);
     return true;
   }
 
@@ -697,9 +627,7 @@ export class AttemptStateService {
       updatedAnswers[key] = cloneAnswer(answer);
     }
     this._localAnswers.set(updatedAnswers);
-    this._revision.update((revision) => revision + 1);
-    this.localAnswerChangesSubject.next();
-    this.recoveryChangesSubject.next(this._revision());
+    this.notifyRecoveryStateChanged();
   }
 
   private notifyRecoveryStateChanged(): void {

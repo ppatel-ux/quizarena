@@ -1,5 +1,5 @@
 import type { AuthUser } from '../../../../core/auth/models/auth.models';
-import type { PaginationMeta } from '../../models/pagination.model';
+import type { PaginationMeta } from '../../../../shared/models/pagination.model';
 
 export interface ExamStats {
   totalMarks: number;
@@ -15,7 +15,7 @@ export interface ExamStats {
 export interface StudentAttempt {
   attemptId: number | null;
   student: Pick<AuthUser, 'id' | 'name' | 'email' | 'className'>;
-  status: 'not-started' | 'in-progress' | 'submitted' | 'auto-submitted';
+  status: 'not-started' | 'in-progress' | 'submitted';
   submittedAt: string | null;
   timeTakenSeconds: number | null;
   score: number | null;

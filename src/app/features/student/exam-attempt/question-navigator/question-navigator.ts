@@ -29,6 +29,7 @@ import { MatButtonModule } from '@angular/material/button';
     `
       :host {
         display: block;
+        container-type: inline-size;
         min-width: 0;
       }
 
@@ -54,18 +55,20 @@ import { MatButtonModule } from '@angular/material/button';
         outline-offset: 3px;
       }
 
-      @media (max-width: 480px) {
+      @container (max-width: 380px) {
         .question-navigator {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: var(--qa-space-sm);
         }
 
         .question-navigator button {
           min-width: 0;
-          flex: 1 1 0;
         }
 
         .question-navigator p {
-          flex: 1 1 auto;
+          grid-column: 1 / -1;
+          grid-row: 1;
         }
       }
     `,

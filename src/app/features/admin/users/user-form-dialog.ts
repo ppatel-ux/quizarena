@@ -40,7 +40,7 @@ export class UserFormDialog {
   readonly user = inject<AuthUser | null>(MAT_DIALOG_DATA);
   readonly saving = signal(false);
   readonly error = signal('');
-  readonly classes = signal<{ id: number; name: string }[]>([]);
+  readonly classes = signal<{ id: number; name: string; teacherIds: readonly number[] }[]>([]);
   readonly classError = signal(false);
   readonly loadingClasses = signal(false);
 
@@ -81,9 +81,9 @@ export class UserFormDialog {
     this.loadingClasses.set(true);
     this.classError.set(false);
     try {
-      this.classes.set(await this.classesApi.list());
+      this.classes.set(await this.classesApi.list(this.destroyRef));
     } catch {
-      this.classError.set(true);
+      if (!this.destroyRef.destroyed) this.classError.set(true);
     } finally {
       this.loadingClasses.set(false);
     }

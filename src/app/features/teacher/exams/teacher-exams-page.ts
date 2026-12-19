@@ -1,3 +1,4 @@
+import { ClassSummary } from '../../../shared/models/class.model';
 import { DatePipe, TitleCasePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -20,7 +21,6 @@ import {
 import { ApiError } from '../../../core/models/api-error.model';
 import { TeacherExamsApiService } from './teacher-exams-api.service';
 import {
-  TeacherClass,
   TeacherExamListQuery,
   TeacherExamListResponse,
   TeacherExamSortField,
@@ -145,7 +145,7 @@ export class TeacherExamsPage {
   private readonly _query = signal<TeacherExamListQuery>(DEFAULT_QUERY);
   private readonly _exams = signal<readonly TeacherExamSummary[]>([]);
   private readonly _meta = signal<TeacherExamListResponse['meta'] | null>(null);
-  private readonly _classes = signal<readonly TeacherClass[]>([]);
+  private readonly _classes = signal<readonly ClassSummary[]>([]);
   private readonly _isLoading = signal(false);
   private readonly _isLoadingClasses = signal(false);
   private readonly _errorMessage = signal<string | null>(null);

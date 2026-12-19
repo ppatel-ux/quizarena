@@ -51,5 +51,5 @@ export function createApp({ db, settings }) {
   app.use('/api', api);
   app.use(notFoundRoute);
   app.use(errorHandler);
-  return { app, attemptService };
+  return { app };
 }

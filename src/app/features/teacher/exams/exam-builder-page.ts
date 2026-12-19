@@ -1,3 +1,4 @@
+import { closeDialogOnDestroy } from '../../../shared/dialogs/page-dialog';
 import { TitleCasePipe } from '@angular/common';
 import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
@@ -30,8 +31,8 @@ import {
 import { CanDeactivateAware } from '../../../core/guards/can-deactivate.guard';
 import {
   ConfirmationDialog,
-} from '../dialogs/confirmation-dialog';
-import type { ConfirmationDialogData } from '../models/confirmation-dialog.model';
+} from '../../../shared/dialogs/confirmation-dialog';
+import type { ConfirmationDialogData } from '../../../shared/dialogs/confirmation-dialog.model';
 import { ApiError } from '../../../core/models/api-error.model';
 import { UnsavedChangesProtectionService } from '../routing/unsaved-changes-protection.service';
 import { QuestionBankApiService } from '../question-bank/question-bank-api.service';
@@ -724,8 +725,8 @@ export class ExamBuilderPage implements CanDeactivateAware {
     this._isConfirmingPublish.set(true);
     this.syncFormDisabledState();
     const confirmed = await firstValueFrom(
-      this.dialog
-        .open(ConfirmationDialog, {
+      closeDialogOnDestroy(
+        this.dialog.open<ConfirmationDialog, ConfirmationDialogData, boolean>(ConfirmationDialog, {
           data: {
             title: 'Publish exam?',
             message,
@@ -734,8 +735,8 @@ export class ExamBuilderPage implements CanDeactivateAware {
           ariaLabelledBy: 'confirmation-dialog-title',
           autoFocus: 'dialog',
           maxWidth: 'min(480px, calc(100vw - 32px))',
-        })
-        .afterClosed()
+        }), this.destroyRef,
+      ).afterClosed()
         .pipe(take(1), takeUntilDestroyed(this.destroyRef)),
       { defaultValue: undefined },
     );

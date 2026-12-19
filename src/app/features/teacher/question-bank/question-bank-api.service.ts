@@ -1,6 +1,6 @@
 import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
-import { map, Observable } from 'rxjs';
+import { map, Observable, of, shareReplay, tap } from 'rxjs';
 
 import { API_BASE_URL } from '../../../core/http/api-base-url.token';
 import { SKIP_GLOBAL_NOTIFICATIONS } from '../../../core/http/notification-context.token';
@@ -21,7 +21,17 @@ export class QuestionBankApiService {
   private readonly apiBaseUrl = inject(API_BASE_URL);
   private readonly context = new HttpContext().set(SKIP_GLOBAL_NOTIFICATIONS, true);
 
+  private subjects: readonly QuestionSubject[] | null = null;
+  private readonly subjects$ = this.loadSubjects().pipe(
+    tap((subjects) => this.subjects = subjects),
+    shareReplay({ bufferSize: 1, refCount: true }),
+  );
+
   getSubjects(): Observable<readonly QuestionSubject[]> {
+    return this.subjects ? of(this.subjects) : this.subjects$;
+  }
+
+  private loadSubjects() {
     return this.http
       .get<unknown>(`${this.apiBaseUrl}/subjects`, { context: this.context })
       .pipe(

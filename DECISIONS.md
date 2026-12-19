@@ -46,23 +46,15 @@ they do not decide which answer is newer.
 - **localStorage:** rejected for exam answers because it is synchronous, string-only, and shares
   the authentication/theme storage namespace. Existing authentication and theme storage remain
   unchanged.
-- **Backend-only autosave:** remains authoritative, but does not recover edits that were not yet
-  confirmed by the server during a refresh or temporary network failure.
+- **Backend-only autosave:** would require server-side answer writes during the exam. The current flow
+  uses local recovery and sends answers on explicit manual submission.
 - **IndexedDB wrapper dependency:** not selected; the small feature-specific storage service uses
   the native API and adds no dependency.
 
 ## Exam submission and navigation
 
-- `POST /attempts/:id/submit` is the only submission mutation. Its response is an attempt summary,
-  so the frontend follows it with `GET /attempts/:id` and changes the UI only after validating the
-  server's terminal state.
-- A timeout or uncertain submission response is reconciled with `GET` before any safe retry.
-  Submission retries are bounded. The server's 30-second grace accepts in-flight requests; it
-  does not extend the student's answering deadline.
-- Manual submission waits up to five seconds for autosave settlement and does not submit if pending
-  changes remain unconfirmed. At timer expiration, the client locks editing and does not send a
-  submission request. It checks authoritative server status and retains unconfirmed recovery data;
-  the backend applies its existing deadline finalization after the in-flight request grace period.
+- Students confirm submission before the app sends collected answers to POST /attempts/:id/submit. An uncertain response triggers a status read. Retrying requires confirmation.
+- Expiry stops editing. Students can reopen an attempt for review and manual submission at zero seconds.
 - Angular route changes use the attempt component's `canDeactivate` contract. Browser unload
   protection uses the native `beforeunload` prompt only while an attempt is active. The prompt
   cannot show custom Angular UI, and browsers—especially mobile browsers—may omit it.

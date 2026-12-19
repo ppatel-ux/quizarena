@@ -4,10 +4,12 @@
 }
 
 .attempt-page {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   display: grid;
   gap: var(--qa-space-lg);
   width: 100%;
-  max-width: 960px;
+  max-width: 1200px;
   margin-inline: auto;
   color: var(--qa-color-text);
 }
@@ -112,25 +114,6 @@
   min-height: 44px;
 }
 
-.submission-status {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: var(--qa-space-md);
-  min-width: 0;
-  padding: var(--qa-space-md) 0;
-}
-
-.submission-status p {
-  flex: 1 1 100%;
-  margin: 0;
-}
-
-.submission-status button {
-  min-height: 44px;
-}
-
 .submission-progress {
   display: inline-flex;
   align-items: center;
@@ -175,24 +158,54 @@
 }
 
 .question-controls {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
+
   align-items: center;
   gap: var(--qa-space-md);
 }
 
+app-question-navigator {
+  flex: 2 1 385px;
+}
 .question-controls > button {
+  flex: 1 1 150px;
   min-height: 44px;
 }
 
-.review-status {
-  margin: 0;
-  color: var(--qa-color-text-secondary);
+.question-controls > .review-button {
+  flex-basis: 200px;
+}
+
+.review-button[aria-pressed='true'] {
+  background: #bf2431;
+  border-color: #bf2431;
+  color: white;
+}
+
+.exam-layout,
+.workspace {
+  display: grid;
+  align-items: start;
+  gap: 16px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 1050px) {
+  .exam-layout {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+
+  app-question-palette {
+    max-height: 65vh;
+    overflow: auto;
+  }
 }
 
 .attempt-details {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
   gap: var(--qa-space-md);
   margin: 0;
 }
@@ -217,7 +230,7 @@
   outline-offset: 3px;
 }
 
-@media (max-width: 560px) {
+@media (max-width: 760px) {
   .page-header {
     align-items: stretch;
     flex-direction: column;
@@ -232,8 +245,10 @@
     flex-direction: column;
   }
 
-  .question-controls {
-    grid-template-columns: minmax(0, 1fr);
+  .attempt-details {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
+  .attempt-summary {
+    padding: 16px;
+  }
 }

@@ -1,3 +1,5 @@
+import { closeDialogOnDestroy } from '../../../../shared/dialogs/page-dialog';
+import { isRecord } from '../../../../shared/models/api-validation';
 import { DatePipe, DOCUMENT } from '@angular/common';
 import { Component, DestroyRef, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -71,10 +73,6 @@ interface NavigationAttemptContext {
   readonly response: unknown;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function positiveInteger(value: string | null): number | null {
   if (!value || !/^[1-9]\d*$/.test(value)) {
     return null;
@@ -133,7 +131,6 @@ export class ExamAttemptPage implements CanDeactivateAware {
 
   constructor() {
     merge(
-      this.attemptState.localAnswerChanges$,
       this.attemptState.recoveryChanges$,
       this.attemptState.lifecycleEvents$,
     )
@@ -189,6 +186,7 @@ export class ExamAttemptPage implements CanDeactivateAware {
   }
 
   private resetForInitialization(): void {
+    this.submission.stop();
     this.recovery.stop();
     this.examTimer.stop();
     this.removeBeforeUnloadListener();
@@ -209,11 +207,7 @@ export class ExamAttemptPage implements CanDeactivateAware {
       !this.auth.currentUser() ||
       isSubmitted ||
       (this.attemptState.status() !== 'in-progress' &&
-        !this.submission.isBusy()) ||
-      (this.attemptState.hasExpired() &&
-        !this.attemptState.hasPendingAnswerChanges() &&
-        !this.submission.isBusy() &&
-        !this.submission.canRetry())
+        !this.submission.isBusy())
     ) {
       return Promise.resolve(true);
     }
@@ -226,7 +220,7 @@ export class ExamAttemptPage implements CanDeactivateAware {
       pendingChanges: this.attemptState.hasPendingAnswerChanges(),
       submissionUnconfirmed: this.submission.isBusy(),
     };
-    const dialogRef = this.dialog.open<
+    const dialogRef = closeDialogOnDestroy(this.dialog.open<
       AttemptLeaveDialog,
       AttemptLeaveDialogData,
       AttemptLeaveDialogResult
@@ -235,7 +229,7 @@ export class ExamAttemptPage implements CanDeactivateAware {
       ariaLabelledBy: 'attempt-leave-title',
       role: 'alertdialog',
       autoFocus: 'first-tabbable',
-    });
+    }), this.destroyRef);
 
     this.pendingLeaveDecision = firstValueFrom(
       dialogRef.afterClosed().pipe(
@@ -314,39 +308,24 @@ export class ExamAttemptPage implements CanDeactivateAware {
     this.attemptState.beginInitialization();
 
     const navigationResponse = parseStudentAttemptResponse(request.navigationResponse);
-    const responseFromNavigation =
-      navigationResponse?.id === attemptId &&
-      navigationResponse.examId === examId
+    const response$ =
+      navigationResponse?.id === attemptId && navigationResponse.examId === examId
         ? of(navigationResponse)
-        : this.api.getAttempt(attemptId);
+        : this.api.getAttempt(attemptId).pipe(map(parseStudentAttemptResponse));
 
-    return responseFromNavigation.pipe(
-      tap((rawResponse) => {
-        const response = parseStudentAttemptResponse(rawResponse);
+    return response$.pipe(
+      switchMap((response) => {
         if (!response) {
-          this.attemptState.failInitialization(
-            'The server returned an invalid exam attempt.',
-          );
-          return;
+          this.attemptState.failInitialization('The server returned an invalid exam attempt.');
+          return EMPTY;
         }
-
         if (response.id !== attemptId || response.examId !== examId) {
-          this.attemptState.failInitialization(
-            'The requested attempt does not belong to this exam.',
-          );
-          return;
-        }
-
-        if (this.attemptState.initializeAttempt(response)) {
-          this.examTimer.start(response);
-        }
-      }),
-      switchMap((rawResponse) => {
-        const response = parseStudentAttemptResponse(rawResponse);
-        if (!response || this.attemptState.attemptId() !== response.id) {
+          this.attemptState.failInitialization('The requested attempt does not belong to this exam.');
           return EMPTY;
         }
 
+        this.attemptState.initializeAttempt(response);
+        this.examTimer.start(response);
         const userId = this.auth.currentUser()?.id;
         if (userId === undefined) {
           return of(response);
@@ -391,15 +370,7 @@ export class ExamAttemptPage implements CanDeactivateAware {
   }
 
   private shouldProtectBrowserExit(): boolean {
-    return (
-      this.attemptState.status() === 'in-progress' &&
-      (!this.attemptState.hasExpired() ||
-        this.attemptState.hasPendingAnswerChanges() ||
-        this.submission.isBusy() ||
-        this.submission.canRetry()) ||
-      (this.attemptState.status() === 'submitted' &&
-        !this.attemptState.hasConfirmedSubmission())
-    );
+    return this.attemptState.status() === 'in-progress';
   }
 
   private getInitializationError(error: unknown): string {

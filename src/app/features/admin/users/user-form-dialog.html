@@ -31,7 +31,9 @@
             <mat-select formControlName="classId" canSelectNullableOptions>
               <mat-option [value]="null">Unassigned</mat-option>
               @for (item of classes(); track item.id) {
-                <mat-option [value]="item.id">{{ item.name }}</mat-option>
+                <mat-option [value]="item.id" [disabled]="!item.teacherIds.length">
+                  {{ item.name }}{{ item.teacherIds.length ? '' : ' (assign a teacher first)' }}
+                </mat-option>
               }
             </mat-select>
             <mat-error>{{ form.controls.classId.getError('server') }}</mat-error>

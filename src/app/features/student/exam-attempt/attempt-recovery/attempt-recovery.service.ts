@@ -145,69 +145,37 @@ export class AttemptRecoveryService {
       return;
     }
 
-    if (!this.state.canEditAnswers()) {
+    if (!this.state.canSubmit()) {
       this.keepUnresolvedRecord(recovery);
       this.setWarning(
-        'Saved changes were not restored because this attempt is expired or no longer accepts answers.',
+        'Saved changes were not restored because this attempt no longer accepts submissions.',
       );
       this.startPersistence();
       return;
     }
 
-    this.keepUnresolvedRecord(recovery);
-    const expectedStateRevision = this.state.revision();
-    let authoritative: StudentAttemptResponse;
-    try {
-      authoritative = await firstValueFrom(
-        this.api.getAttempt(attemptId, { background: true }),
-      );
-    } catch (_error: unknown) {
-      if (this.isCurrent(generation, userId, attemptId)) {
-        this.keepUnresolvedRecord(recovery);
-        this.setWarning(
-          'Saved changes are available, but the server could not be checked. Retry recovery before applying them.',
+    // Start, resume and refresh already loaded the server answers. Only a later
+    // retry needs another request before comparing the stored changes.
+    if (preserveLocalAnswers) {
+      this.keepUnresolvedRecord(recovery);
+      let response: StudentAttemptResponse | null;
+      try {
+        const latest = await firstValueFrom(
+          this.api.getAttempt(attemptId, { background: true }).pipe(takeUntilDestroyed(this.destroyRef)),
         );
-        this._status.set('failed');
+        response = parseStudentAttemptResponse(latest);
+      } catch {
+        response = null;
       }
-      return;
+      if (!this.isCurrent(generation, userId, attemptId)) return;
+      if (!response || !this.state.reconcileSavedAttempt(attemptId, response)) {
+        this.setWarning('Could not verify your saved changes. Retry recovery to check again.');
+        this._status.set('failed');
+        return;
+      }
+      if (response.status !== 'in-progress') return;
+      this.timer.start(response);
     }
-
-    if (!this.isCurrent(generation, userId, attemptId)) {
-      return;
-    }
-
-    const parsedAuthoritative = parseStudentAttemptResponse(authoritative);
-    if (!parsedAuthoritative || parsedAuthoritative.id !== attemptId) {
-      this.keepUnresolvedRecord(recovery);
-      this.setWarning('The server returned invalid attempt data. Saved changes remain untouched.');
-      this.startPersistence();
-      return;
-    }
-
-    if (parsedAuthoritative.status !== 'in-progress') {
-      this.timer.stop();
-    }
-
-    if (
-      !(preserveLocalAnswers
-        ? this.state.reconcileSavedAttempt(attemptId, parsedAuthoritative)
-        : this.state.reconcileRecoveryInitialization(
-            attemptId,
-            parsedAuthoritative,
-            expectedStateRevision,
-          )) ||
-      parsedAuthoritative.status !== 'in-progress' ||
-      !this.state.canEditAnswers()
-    ) {
-      this.keepUnresolvedRecord(recovery);
-      this.setWarning(
-        'Saved changes were not restored because the server attempt is expired, submitted, or changed during recovery.',
-      );
-      this.startPersistence();
-      return;
-    }
-
-    this.timer.resumeFromAuthoritativeResponse(parsedAuthoritative);
 
     const conflicts = this.state.restoreRecoveredChanges(
       recovery.pendingAnswerChanges,
@@ -245,7 +213,7 @@ export class AttemptRecoveryService {
       !recovery ||
       this.userId !== this.auth.currentUser()?.id ||
       this.attemptId !== this.state.attemptId() ||
-      !this.state.canEditAnswers()
+      !this.state.canSubmit()
     ) {
       return;
     }
@@ -312,6 +280,7 @@ export class AttemptRecoveryService {
       userId === null ||
       attemptId === null ||
       this.persistenceDisabled ||
+      this._status() === 'checking' ||
       this.cleanupInProgress ||
       this.state.attemptId() !== attemptId
     ) {
@@ -340,6 +309,7 @@ export class AttemptRecoveryService {
       this.userId === null ||
       this.attemptId === null ||
       this.persistenceDisabled ||
+      this._status() === 'checking' ||
       this.cleanupInProgress ||
       this.auth.currentUser()?.id !== this.userId
     ) {

@@ -1,3 +1,4 @@
+import { closeDialogOnDestroy } from '../../../shared/dialogs/page-dialog';
 import { DatePipe, TitleCasePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -22,8 +23,8 @@ import {
 import { ApiError } from '../../../core/models/api-error.model';
 import {
   ConfirmationDialog,
-} from '../dialogs/confirmation-dialog';
-import type { ConfirmationDialogData } from '../models/confirmation-dialog.model';
+} from '../../../shared/dialogs/confirmation-dialog';
+import type { ConfirmationDialogData } from '../../../shared/dialogs/confirmation-dialog.model';
 import { QuestionBankApiService } from './question-bank-api.service';
 import {
   QuestionDifficulty,
@@ -267,8 +268,8 @@ export class QuestionBankPage {
     this._activeAction.set({ action, question });
     const data = this.getConfirmationData(action, question);
     const confirmed = await firstValueFrom(
-      this.dialog
-        .open<ConfirmationDialog, ConfirmationDialogData, boolean>(
+      closeDialogOnDestroy(
+        this.dialog.open<ConfirmationDialog, ConfirmationDialogData, boolean>(
           ConfirmationDialog,
           {
             data,
@@ -276,8 +277,8 @@ export class QuestionBankPage {
             autoFocus: 'dialog',
             maxWidth: 'min(480px, calc(100vw - 32px))',
           },
-        )
-        .afterClosed()
+        ), this.destroyRef,
+      ).afterClosed()
         .pipe(takeUntilDestroyed(this.destroyRef)),
       { defaultValue: undefined },
     );

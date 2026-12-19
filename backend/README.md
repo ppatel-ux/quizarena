@@ -80,7 +80,7 @@ Every other student can log in with their first name, for example `tara@quizaren
 | --- | --- | --- | --- |
 | 1 | Science Unit Test 1 | 10-A, 10-B | Closed. 14 attempts, 3 with typed answers waiting for review, 2 students missed it |
 | 2 | Mathematics Weekly Quiz | 10-A | Open for 6 more days. Questions and options are shuffled per student |
-| 3 | Quick Check: Web Basics (5 minutes) | 10-A, 11-Science | Open. A 5-minute timer and negative marking, handy for testing the timer and automatic submission |
+| 3 | Quick Check: Web Basics (5 minutes) | 10-A, 11-Science | Open. A 5-minute timer and negative marking, handy for testing the timer and manual submission |
 | 4 | English Grammar Test | 10-A, 10-B | Opens in 2 days |
 | 5 | Computer Science Mid-term | 10-A | Closed. Rohan missed it |
 | 6 | Databases Practice Test | 11-Science | Draft with missing fields, so publishing it fails |
@@ -298,7 +298,7 @@ Exam body:
 
 | Parameter | Meaning |
 | --- | --- |
-| `status` | `not-started`, `in-progress`, `submitted`, `auto-submitted` |
+| `status` | `not-started`, `in-progress`, `submitted` |
 | `resultStatus` | `final` or `pending-review` |
 | `passed` | `true` or `false` |
 | `classId` | Only students of one class |
@@ -312,7 +312,7 @@ Exam body:
 | --- | --- | --- | --- |
 | GET | `/me/exams` | student | `{ serverTime, data }`: the published exams of the student's class, sorted by opening time. Each has `state` (`upcoming`, `open`, `closed`) and `attempt` (`null` if not started) |
 | GET | `/me/exams/:id` | student | One exam with its instructions, before starting |
-| POST | `/exams/:id/start` | student | Starts the exam: `201` with a new attempt. If the student already started it and time is not up, `200` with the same attempt |
+| POST | `/exams/:id/start` | student | Starts the exam: `201` with a new attempt. If the student already started it and has not submitted, `200` with the same attempt |
 | GET | `/attempts/:id` | the student | The attempt: time left, questions (without correct answers) and saved answers |
 | PATCH | `/attempts/:id/answers` | the student | Save one or more answers. Format below |
 | POST | `/attempts/:id/events` | the student | `{ "type": "focus-lost" }`: count one time the exam tab lost focus |
@@ -371,9 +371,8 @@ The server enforces these rules even if the app forgets to.
 
 - A student can start an exam only while it is open: `409 EXAM_NOT_OPEN` (with `details.opensAt`) or `409 EXAM_CLOSED`. The exam must be assigned to their class: `403`.
 - One attempt per student and exam. After submitting, starting again returns `409 ALREADY_SUBMITTED`.
-- An attempt ends at its `expiresAt`: the start time plus the duration, or the exam's closing time if that comes first. The server's clock decides, and `serverTime` is included so the app can allow for a difference with the computer's clock.
-- Answers and submissions are still accepted for 30 seconds after `expiresAt`, so a request that was already on its way is not lost.
-- After that, the server submits the attempt itself with the answers saved so far, and its status becomes `auto-submitted`. Saving then returns `409 ATTEMPT_EXPIRED`. The server does this every 10 seconds even if the student never comes back.
+- Answer editing ends at its `expiresAt`: the start time plus the duration, or the exam's closing time if that comes first. The server's clock decides, and `serverTime` is included so the app can allow for a difference with the computer's clock.
+- Expired attempts stay in progress. Students can review and submit after the deadline. Only POST /attempts/:id/submit finalizes an attempt. Include pending changes as { "answers": { ... } } in that request.
 - A submitted attempt cannot be changed: `409 ATTEMPT_SUBMITTED`. Submitting twice returns `409 ALREADY_SUBMITTED`.
 - When shuffling is on, each student gets their own order of questions and options. The order stays the same after a reload.
 - Students never receive correct answers before they submit. The result shows them afterwards.
@@ -564,6 +563,6 @@ Every request has a check in its Tests tab. To run the whole collection with **R
 
 Ideas for testing the app:
 
-- **Timer and automatic submission:** log in as Rohan and start exam 3, which lasts 5 minutes. Refresh the page or close the tab during it, then wait until the time runs out.
+- **Timer and manual submission:** log in as Rohan and start exam 3, which lasts 5 minutes. Refresh the page or close the tab during it, then wait until the time runs out.
 - **Session ending during an exam:** start the server with `npm run start:short-session` and take an exam for longer than 2 minutes.
 - **Teacher and student at once:** log in as Meera in one browser window and as a student in a private window.

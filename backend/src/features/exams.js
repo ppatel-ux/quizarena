@@ -264,13 +264,8 @@ export function registerExamRoutes(router, { db, auth, views, attemptService }) 
 
   // ---------- teacher: results ----------
 
-  function finishExpired(exam) {
-    for (const attempt of attempts.filter((item) => item.examId === exam.id)) attemptService.refresh(attempt, exam);
-  }
-
   router.get('/exams/:id/attempts', teacherOnly, (req, res) => {
     const exam = ownExam(req);
-    finishExpired(exam);
     const query = req.query;
     const statuses = listOfParam(query, 'status', ['not-started', ...ATTEMPT_STATUSES]);
     const resultStatuses = listOfParam(query, 'resultStatus', ['final', 'pending-review']);
@@ -336,7 +331,6 @@ export function registerExamRoutes(router, { db, auth, views, attemptService }) 
   router.get('/exams/:id/stats', teacherOnly, (req, res) => {
     const exam = ownExam(req);
     if (exam.status !== 'published') throw httpErrors.conflict('EXAM_NOT_PUBLISHED', 'Statistics are available once the exam is published.');
-    finishExpired(exam);
 
     const assigned = users.filter((user) => user.role === 'student' && exam.classIds.includes(user.classId)).length;
     const examAttempts = attempts.filter((attempt) => attempt.examId === exam.id);
@@ -410,7 +404,6 @@ export function registerExamRoutes(router, { db, auth, views, attemptService }) 
     const attempt = exam ? attemptOf(exam, req.user) : undefined;
     if (!exam || exam.status !== 'published') throw httpErrors.notFound('Exam');
     if (!assignedTo(exam, req.user) && !attempt) throw httpErrors.forbidden('This exam is not assigned to your class.');
-    if (attempt) attemptService.refresh(attempt, exam);
     return { exam, attempt };
   }
 
@@ -422,7 +415,6 @@ export function registerExamRoutes(router, { db, auth, views, attemptService }) 
       serverTime: nowIso(),
       data: list.map((exam) => {
         const attempt = attemptOf(exam, req.user);
-        if (attempt) attemptService.refresh(attempt, exam);
         return views.studentExamView(exam, attempt);
       }),
     });

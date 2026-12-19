@@ -1,3 +1,4 @@
+import { isRecord, isPositiveInteger } from '../../../../shared/models/api-validation';
 import {
   AttemptAnswer,
   AttemptAnswerUpdate,
@@ -16,14 +17,6 @@ export interface AttemptRecoveryRecord {
   readonly pendingReviewChanges: Readonly<Record<string, boolean>>;
   readonly confirmedAnswers: Readonly<Record<string, AttemptAnswer | null>>;
   readonly updatedAt: string;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isPositiveInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
 function parseAnswer(value: unknown, question: AttemptQuestion): AttemptAnswer | null {

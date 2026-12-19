@@ -28,6 +28,7 @@ import { AttemptStateService } from './attempt-state.service';
 import { ExamTimerService } from './exam-timer/exam-timer.service';
 import {
   parseAttemptSubmissionResponse,
+  parseStudentAttemptResponse,
 } from './models/exam-attempt.model';
 import { StudentExamAttemptApiService } from './student-exam-attempt-api.service';
 
@@ -79,9 +80,7 @@ export class AttemptSubmissionService {
     this.state.lifecycleEvents$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((event) => {
-        if (event === 'expired') {
-          this.handleExpiration();
-        } else if (event === 'submitted') {
+        if (event === 'submitted') {
           this.handleSubmittedState();
         }
       });
@@ -97,8 +96,6 @@ export class AttemptSubmissionService {
     this.activeAttemptId = attemptId;
     if (this.state.status() === 'submitted') {
       this.handleSubmittedState();
-    } else if (this.state.hasExpired()) {
-      this.handleExpiration();
     }
   }
 
@@ -118,7 +115,7 @@ export class AttemptSubmissionService {
     const attemptId = this.activeAttemptId;
     if (
       attemptId === null ||
-      !this.state.canEditAnswers() ||
+      !this.state.canSubmit() ||
       this.isBusy() ||
       this._status() === 'submitted'
     ) {
@@ -165,8 +162,7 @@ export class AttemptSubmissionService {
     if (!this.canRetry() || this.activeAttemptId === null) {
       return;
     }
-    this._status.set('idle');
-    this.sendSubmission(this.activeAttemptId, this.generation);
+    void this.submit();
   }
 
   navigateToResult(): void {
@@ -190,34 +186,6 @@ export class AttemptSubmissionService {
     this.sendSubmission(attemptId, generation);
   }
 
-  private handleExpiration(): void {
-    const attemptId = this.activeAttemptId;
-    if (
-      attemptId === null ||
-      this.state.status() !== 'in-progress' ||
-      this._status() === 'submitted'
-    ) {
-      return;
-    }
-
-    this.confirmationRef?.close('cancel');
-    this.confirmationRef = null;
-    this.state.cancelSubmission();
-
-    if (this.requestInFlight) {
-      this._message.set(
-        'Time expired. Waiting for the current request to finish; no additional submission request will be sent.',
-      );
-      return;
-    }
-
-    this.generation += 1;
-    this._status.set('idle');
-    this._message.set(
-      'Time expired. No submission request was sent. Unconfirmed changes remain in local recovery.',
-    );
-  }
-
   private async sendSubmission(attemptId: number, generation: number): Promise<void> {
     if (!this.isCurrent(generation, attemptId) || this.requestInFlight) {
       return;
@@ -227,7 +195,9 @@ export class AttemptSubmissionService {
     this._status.set('submitting');
     try {
       const rawResponse = await firstValueFrom(
-        this.api.submitAttempt(attemptId).pipe(
+        this.api.submitAttempt(attemptId, {
+          answers: this.state.answersForSubmission(),
+        }).pipe(
           timeout({ first: SUBMISSION_REQUEST_TIMEOUT_MS }),
           takeUntilDestroyed(this.destroyRef),
         ),
@@ -238,9 +208,7 @@ export class AttemptSubmissionService {
       this.requestInFlight = false;
       const response = parseAttemptSubmissionResponse(rawResponse);
       if (!response || response.id !== attemptId) {
-        this.fail(
-          'The server did not confirm the submission. Please try again.',
-        );
+        await this.checkSubmission(attemptId, generation);
         return;
       }
       if (
@@ -261,10 +229,28 @@ export class AttemptSubmissionService {
         );
         return;
       }
-      this.fail(
-        'Submission could not be confirmed. Please try again.',
-      );
+      await this.checkSubmission(attemptId, generation);
     }
+  }
+
+  // A lost response can mean the server already accepted the manual submission.
+  // Only read the status here. Another POST always requires confirmation.
+  private async checkSubmission(attemptId: number, generation: number): Promise<void> {
+    const result = await firstValueFrom(
+      this.api.getAttempt(attemptId, { background: true }).pipe(
+        timeout({ first: SUBMISSION_REQUEST_TIMEOUT_MS }),
+        catchError(() => of(null)),
+        takeUntilDestroyed(this.destroyRef),
+      ),
+      { defaultValue: null },
+    );
+    if (!this.isCurrent(generation, attemptId)) return;
+
+    const attempt = parseStudentAttemptResponse(result);
+    if (attempt?.status === 'submitted' && this.state.confirmSubmittedResponse(attempt)) {
+      return;
+    }
+    this.fail('Submission could not be confirmed. Please try again.');
   }
 
   private handleSubmittedState(): void {
@@ -348,6 +334,7 @@ export class AttemptSubmissionService {
   }
 
   private fail(message: string): void {
+    this.state.cancelSubmission();
     this._status.set('failed');
     this._message.set(message);
   }

@@ -1,3 +1,4 @@
+import { ClassListResponse, parseClassList } from '../../../shared/models/class.model';
 import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { map, Observable } from 'rxjs';
@@ -7,13 +8,11 @@ import { SKIP_GLOBAL_NOTIFICATIONS } from '../../../core/http/notification-conte
 import type { ExamResult } from '../../student/results/result.model';
 import type { ExamAttemptsPage, ExamStats } from './models/exam-results.model';
 import {
-  TeacherClassListResponse,
   TeacherExamDetail,
   TeacherExamListQuery,
   TeacherExamListResponse,
   TeacherExamMutation,
   parseTeacherExamDetail,
-  parseTeacherClassList,
   parseTeacherExamList,
 } from './models/teacher-exams.model';
 
@@ -53,13 +52,13 @@ export class TeacherExamsApiService {
       );
   }
 
-  getClasses(): Observable<TeacherClassListResponse> {
+  getClasses(): Observable<ClassListResponse> {
     const params = new HttpParams().set('page', 1).set('limit', 100).set('sort', 'name').set('order', 'asc');
     return this.http
       .get<unknown>(`${this.apiBaseUrl}/classes`, { params, context: this.context })
       .pipe(
         map((response) => {
-          const parsed = parseTeacherClassList(response);
+          const parsed = parseClassList(response);
           if (!parsed) {
             throw new Error('The server returned an invalid class-list response.');
           }

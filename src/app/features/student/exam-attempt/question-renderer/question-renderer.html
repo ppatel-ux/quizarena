@@ -1,9 +1,6 @@
 @let currentQuestion = question();
 
-<article
-  class="question-renderer"
-  [attr.aria-labelledby]="'question-title-' + currentQuestion.id"
->
+<article class="question-renderer" [attr.aria-labelledby]="'question-title-' + currentQuestion.id">
   <header class="question-header">
     <h2 [id]="'question-title-' + currentQuestion.id">Question {{ currentQuestion.number }}</h2>
     <p>{{ currentQuestion.marks }} {{ currentQuestion.marks === 1 ? 'mark' : 'marks' }}</p>
@@ -20,48 +17,54 @@
     class="answer-content"
     [attr.aria-describedby]="'question-instructions-' + currentQuestion.id"
   >
-    @switch (currentQuestion.type) {
-      @case ('single') {
-        <app-single-choice-question
-          [question]="currentQuestion"
-          [answer]="answer()"
-          [disabled]="disabled()"
-          [readOnly]="readOnly()"
-          (answerChange)="answerChange.emit($event)"
-        />
-      }
-      @case ('multiple') {
-        <app-multiple-choice-question
-          [question]="currentQuestion"
-          [answer]="answer()"
-          [disabled]="disabled()"
-          [readOnly]="readOnly()"
-          (answerChange)="answerChange.emit($event)"
-        />
-      }
-      @case ('truefalse') {
-        <app-true-false-question
-          [question]="currentQuestion"
-          [answer]="answer()"
-          [disabled]="disabled()"
-          [readOnly]="readOnly()"
-          (answerChange)="answerChange.emit($event)"
-        />
-      }
-      @case ('text') {
-        <app-short-text-question
-          [question]="currentQuestion"
-          [answer]="answer()"
-          [disabled]="disabled()"
-          [readOnly]="readOnly()"
-          (answerChange)="answerChange.emit($event)"
-        />
-      }
-      @default {
-        <p class="unsupported-question" role="status">
-          This question type is not supported.
-        </p>
-      }
+    @if (currentQuestion.type === 'text') {
+      <app-short-text-question
+        [question]="currentQuestion"
+        [answer]="answer()"
+        [disabled]="disabled()"
+        [readOnly]="readOnly()"
+        (answerChange)="answerChange.emit($event)"
+      />
+    } @else {
+      <fieldset
+        [disabled]="disabled() || readOnly()"
+        [attr.aria-labelledby]="'question-text-' + currentQuestion.id"
+      >
+        @if (currentQuestion.type === 'truefalse') {
+          @for (value of [true, false]; track value) {
+            <label>
+              <input
+                type="radio"
+                [name]="'question-' + currentQuestion.id"
+                [checked]="answer()?.value === value"
+                (change)="answerChange.emit({ value })"
+              />
+              {{ value ? 'True' : 'False' }}
+            </label>
+          }
+        } @else {
+          @for (option of currentQuestion.options; track option.id) {
+            <label>
+              @if (currentQuestion.type === 'single') {
+                <input
+                  type="radio"
+                  [name]="'question-' + currentQuestion.id"
+                  [checked]="answer()?.optionIds?.includes(option.id) ?? false"
+                  (change)="answerChange.emit({ optionIds: [option.id] })"
+                />
+              } @else {
+                <input
+                  #choice
+                  type="checkbox"
+                  [checked]="answer()?.optionIds?.includes(option.id) ?? false"
+                  (change)="toggleOption(option.id, choice.checked)"
+                />
+              }
+              <span>{{ option.text }}</span>
+            </label>
+          }
+        }
+      </fieldset>
     }
   </div>
 
@@ -69,9 +72,10 @@
     <p class="read-only-note">This answer is read-only.</p>
   }
 
-  @if (!disabled() && !readOnly() && hasAnswerValue()) {
+  @if (!disabled() && !readOnly()) {
     <div class="question-actions">
       <button
+        [disabled]="!hasAnswerValue()"
         mat-button
         type="button"
         [attr.aria-label]="'Clear answer for question ' + currentQuestion.number"

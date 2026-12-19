@@ -19,7 +19,6 @@ const ATTEMPT_PLAN = {
     skip: ['Nisha Rao', 'Varun Iyer'],
     pendingReview: ['Kabir Singh', 'Tara Bhat', 'Simran Kaur'],
     manuallyMarked: ['Aisha Khan'],
-    autoSubmitted: ['Dev Patel'],
   },
   'Mathematics Weekly Quiz': {
     only: ['Aisha Khan', 'Ira Menon', 'Dev Patel'],
@@ -199,11 +198,9 @@ export function seedDatabase({ now = new Date() } = {}) {
     }
     const expiresMs = Math.min(startMs + exam.durationMinutes * 60_000, Date.parse(exam.closesAt));
     const endMs =
-      mode === 'auto'
-        ? expiresMs
-        : mode === 'in-progress'
-          ? nowMs
-          : startMs + exam.durationMinutes * 60_000 * (0.35 + random.next() * 0.6);
+      mode === 'in-progress'
+        ? nowMs
+        : startMs + exam.durationMinutes * 60_000 * (0.35 + random.next() * 0.6);
     const order = exam.settings.shuffleQuestions ? random.shuffle(ids) : ids;
     const textIds = exam.snapshot.filter((item) => item.question.type === 'text').map((item) => item.questionId);
     const forcedPending = allowPending ? textIds[0] : null;
@@ -234,8 +231,7 @@ export function seedDatabase({ now = new Date() } = {}) {
       timeTakenSeconds: null,
       result: null,
     };
-    if (mode === 'auto') finalizeAttempt(attempt, exam, expiresMs + 60_000);
-    else if (mode === 'submitted') finalizeAttempt(attempt, exam, endMs);
+    if (mode === 'submitted') finalizeAttempt(attempt, exam, endMs);
     attempts.push(attempt);
     return attempt;
   }
@@ -257,7 +253,7 @@ export function seedDatabase({ now = new Date() } = {}) {
 
       const startMs = opensMs + random.next() * Math.max(0, latestStart - opensMs);
       const attempt = addAttempt(exam, student, {
-        mode: plan.autoSubmitted?.includes(student.name) ? 'auto' : 'submitted',
+        mode: 'submitted',
         allowPending: Boolean(plan.pendingReview?.includes(student.name) || plan.manuallyMarked?.includes(student.name)),
         startMs,
       });

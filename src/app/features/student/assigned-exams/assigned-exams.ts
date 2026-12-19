@@ -1,3 +1,4 @@
+import { closeDialogOnDestroy } from '../../../shared/dialogs/page-dialog';
 import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -56,7 +57,7 @@ const EXAM_SECTIONS: readonly {
   readonly statusLabel: string;
 }[] = [
   { id: 'in-progress', title: 'In progress', statusLabel: 'In progress' },
-  { id: 'expired', title: 'Deadline passed', statusLabel: 'Deadline passed' },
+  { id: 'expired', title: 'Awaiting submission', statusLabel: 'Time expired' },
   { id: 'available', title: 'Available', statusLabel: 'Available' },
   { id: 'upcoming', title: 'Upcoming', statusLabel: 'Not yet available' },
   { id: 'completed', title: 'Completed', statusLabel: 'Completed' },
@@ -170,7 +171,7 @@ export class AssignedExams {
 
     this._instructionsDialogOpen.set(true);
 
-    const dialogRef = this.dialog.open<
+    const dialogRef = closeDialogOnDestroy(this.dialog.open<
       ExamInstructionsDialog,
       ExamInstructionsDialogData,
       ExamInstructionsDialogResult
@@ -179,7 +180,7 @@ export class AssignedExams {
       ariaLabelledBy: 'exam-instructions-title',
       autoFocus: 'dialog',
       maxWidth: 'min(560px, calc(100vw - 32px))',
-    });
+    }), this.destroyRef);
 
     const result = await firstValueFrom(
       dialogRef.afterClosed().pipe(
@@ -247,7 +248,7 @@ export class AssignedExams {
       }
 
       this.notifications.warning(
-        'This attempt has expired or has already been submitted and cannot be resumed.',
+        'This attempt has already been submitted and cannot be resumed.',
       );
       void this.refresh();
     } catch (error: unknown) {
@@ -369,7 +370,7 @@ export class AssignedExams {
 
       this._uncertainStartExam.set(null);
       this.notifications.warning(
-        'The existing attempt has expired or been submitted and cannot be resumed.',
+        'The existing attempt has been submitted and cannot be resumed.',
       );
       void this.refresh();
       return null;
@@ -411,11 +412,7 @@ export class AssignedExams {
     this.navigateToAttempt(exam.id, response);
   }
   private isActiveAttempt(response: StudentAttemptResponse): response is InProgressAttemptResponse {
-    return (
-      response.status === 'in-progress' &&
-      Number.isFinite(response.remainingSeconds) &&
-      response.remainingSeconds > 0
-    );
+    return response.status === 'in-progress';
   }
   private isUncertainStartFailure(error: unknown): boolean {
     return !(error instanceof ApiError) || error.kind === 'network' || error.status >= 500;

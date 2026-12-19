@@ -1,11 +1,12 @@
+import { closeDialogOnDestroy } from '../../../shared/dialogs/page-dialog';
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Service, inject } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { firstValueFrom } from 'rxjs';
 
 import { AuthService } from '../../../core/auth/auth.service';
-import { ConfirmationDialog } from '../dialogs/confirmation-dialog';
-import type { ConfirmationDialogData } from '../models/confirmation-dialog.model';
+import { ConfirmationDialog } from '../../../shared/dialogs/confirmation-dialog';
+import type { ConfirmationDialogData } from '../../../shared/dialogs/confirmation-dialog.model';
 
 @Service()
 export class UnsavedChangesProtectionService {
@@ -45,7 +46,7 @@ export class UnsavedChangesProtectionService {
       return this.pendingDecision;
     }
 
-    const dialogRef = this.dialog.open<ConfirmationDialog, ConfirmationDialogData, boolean>(
+    const dialogRef = closeDialogOnDestroy(this.dialog.open<ConfirmationDialog, ConfirmationDialogData, boolean>(
       ConfirmationDialog,
       {
         data: this.dialogData,
@@ -53,7 +54,7 @@ export class UnsavedChangesProtectionService {
         autoFocus: 'dialog',
         maxWidth: 'min(480px, calc(100vw - 32px))',
       },
-    );
+    ), this.destroyRef);
 
     this.pendingDecision = firstValueFrom(dialogRef.afterClosed())
       .then((leave) => {

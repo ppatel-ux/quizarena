@@ -81,3 +81,47 @@
     flex-direction: column;
   }
 }
+
+fieldset {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  min-height: 48px;
+  border: 1px solid var(--qa-color-border);
+  border-radius: 10px;
+  background: var(--qa-color-background);
+  overflow-wrap: anywhere;
+}
+
+fieldset:enabled label {
+  cursor: pointer;
+}
+
+input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--qa-color-primary);
+}
+
+label:has(:checked) {
+  background: var(--qa-color-primary-container);
+  color: var(--qa-color-on-primary-container);
+  border-color: var(--qa-color-primary);
+}
+
+label:focus-within {
+  outline: 2px solid var(--qa-color-primary);
+  outline-offset: 2px;
+}

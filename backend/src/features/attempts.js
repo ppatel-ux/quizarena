@@ -3,7 +3,7 @@ import { pageOf, sortItems } from '../core/listing.js';
 import { nowIso } from '../core/time.js';
 import { checkNumber, checkOneOf, createValidator } from '../core/validation.js';
 import { isFinished } from '../domain.js';
-import { computeResult, deadlineOf, isPastGrace, finalizeAttempt, round2 } from '../marking.js';
+import { computeResult, deadlineOf, finalizeAttempt, round2 } from '../marking.js';
 
 const ANSWER_KEYS = {
   single: ['optionIds', 'markedForReview'],
@@ -13,11 +13,15 @@ const ANSWER_KEYS = {
 };
 
 /** Validates { answers: { "<questionId>": {...} | null } } against the exam's questions. */
-function readAnswers(body, exam) {
+function readAnswers(body, exam, allowEmpty = false) {
   const v = createValidator();
   const input = body?.answers;
-  if (!input || typeof input !== 'object' || Array.isArray(input) || !Object.keys(input).length) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
     v.fail('answers', 'Send { "answers": { "<questionId>": { ... } } } with at least one question.');
+    v.throwIfInvalid();
+  }
+  if (!allowEmpty && Object.keys(input).length === 0) {
+    v.fail('answers', 'Send at least one answer.');
     v.throwIfInvalid();
   }
 
@@ -75,14 +79,28 @@ function readAnswers(body, exam) {
   return changes;
 }
 
-export function registerAttemptRoutes(router, { db, auth, views, attemptService }) {
+function applyAnswers(attempt, changes, savedAt) {
+  for (const [questionId, answer] of Object.entries(changes)) {
+    if (answer === null) {
+      delete attempt.answers[questionId];
+    } else {
+      attempt.answers[questionId] = {
+        ...(attempt.answers[questionId] ?? {}),
+        ...answer,
+        savedAt,
+      };
+    }
+  }
+}
+
+export function registerAttemptRoutes(router, { db, auth, views }) {
   const exams = db.collection('exams');
   const attempts = db.collection('attempts');
   const studentOnly = auth.requireRole('student');
   const teacherOnly = auth.requireRole('teacher');
   const studentOrTeacher = auth.requireRole('student', 'teacher');
 
-  /** Loads an attempt the caller may see and finishes it first if its time is over. */
+  /** Loads an attempt the caller may see. */
   function loadAttempt(req) {
     const attempt = attempts.get(req.params.id);
     if (!attempt) throw httpErrors.notFound('Attempt');
@@ -93,18 +111,14 @@ export function registerAttemptRoutes(router, { db, auth, views, attemptService 
     if (req.user.role === 'teacher' && exam.createdBy !== req.user.id) {
       throw httpErrors.forbidden('This exam belongs to another teacher.');
     }
-    attemptService.refresh(attempt, exam);
     return { attempt, exam };
   }
 
   function assertInProgress(attempt) {
     if (attempt.status === 'in-progress') return;
-    const autoSubmitted = attempt.status === 'auto-submitted';
     throw httpErrors.conflict(
-      autoSubmitted ? 'ATTEMPT_EXPIRED' : 'ATTEMPT_SUBMITTED',
-      autoSubmitted
-        ? 'Time is up. Your exam was submitted automatically with the answers saved before the deadline.'
-        : 'This exam has already been submitted.',
+      'ATTEMPT_SUBMITTED',
+      'This exam has already been submitted.',
       { details: { attemptId: attempt.id, status: attempt.status } },
     );
   }
@@ -119,12 +133,12 @@ export function registerAttemptRoutes(router, { db, auth, views, attemptService 
   router.patch('/attempts/:id/answers', studentOnly, (req, res) => {
     const { attempt, exam } = loadAttempt(req);
     assertInProgress(attempt);
+    if (Date.now() >= deadlineOf(attempt)) {
+      throw httpErrors.conflict('ATTEMPT_EXPIRED', 'Editing has ended. Review and submit your exam.');
+    }
     const changes = readAnswers(req.body, exam);
     const savedAt = nowIso();
-    for (const [questionId, answer] of Object.entries(changes)) {
-      if (answer === null) delete attempt.answers[questionId];
-      else attempt.answers[questionId] = { ...(attempt.answers[questionId] ?? {}), ...answer, savedAt };
-    }
+    applyAnswers(attempt, changes, savedAt);
     attempt.lastSavedAt = savedAt;
     db.save();
     res.json({
@@ -147,22 +161,16 @@ export function registerAttemptRoutes(router, { db, auth, views, attemptService 
   });
 
   router.post('/attempts/:id/submit', studentOnly, (req, res) => {
-    const attempt = attempts.get(req.params.id);
-    if (!attempt) throw httpErrors.notFound('Attempt');
-    if (attempt.studentId !== req.user.id) throw httpErrors.forbidden('This attempt belongs to another student.');
-    const exam = exams.get(attempt.examId);
+    const { attempt, exam } = loadAttempt(req);
     if (attempt.status !== 'in-progress') {
       throw httpErrors.conflict('ALREADY_SUBMITTED', 'This exam has already been submitted.', {
         details: { attemptId: attempt.id, status: attempt.status },
       });
     }
-    if (isPastGrace(attempt)) {
-      finalizeAttempt(attempt, exam);
-      db.save();
-      throw httpErrors.conflict('ATTEMPT_EXPIRED', 'Time is up. Your exam was submitted automatically with the answers saved before the deadline.', {
-        details: { attemptId: attempt.id, status: attempt.status },
-      });
-    }
+    const changes = readAnswers(req.body ?? { answers: {} }, exam, true);
+    const submittedAt = nowIso();
+    applyAnswers(attempt, changes, submittedAt);
+    if (Object.keys(changes).length) attempt.lastSavedAt = submittedAt;
     finalizeAttempt(attempt, exam);
     db.save();
     res.json(views.attemptSummary(attempt));
@@ -170,7 +178,6 @@ export function registerAttemptRoutes(router, { db, auth, views, attemptService 
 
   router.get('/me/attempts', studentOnly, (req, res) => {
     const mine = attempts.filter((attempt) => attempt.studentId === req.user.id);
-    mine.forEach((attempt) => attemptService.refresh(attempt));
     const done = mine.filter(isFinished);
     const sorted = sortItems(done, req.query, {
       fields: { submittedAt: (attempt) => attempt.submittedAt, percentage: (attempt) => attempt.result.percentage },
