@@ -2,11 +2,6 @@ import { Routes } from '@angular/router';
 
 import { canDeactivateGuard } from '../../core/guards/can-deactivate.guard';
 
-const loadTemporaryPage = () =>
-  import('../../core/routing/temporary-route-page/temporary-route-page').then(
-    (module) => module.TemporaryRoutePage,
-  );
-
 export const STUDENT_ROUTES: Routes = [
   {
     path: 'exams',
@@ -33,7 +28,6 @@ export const STUDENT_ROUTES: Routes = [
   {
     path: 'history',
     title: 'Exam history | QuizArena',
-    data: { title: 'Student exam history' },
-    loadComponent: loadTemporaryPage,
+    loadComponent: () => import('./history/history-page').then((module) => module.HistoryPage),
   },
 ];

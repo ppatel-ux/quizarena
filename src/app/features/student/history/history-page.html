@@ -1,0 +1,84 @@
+<section aria-labelledby="history-title">
+  <h1 id="history-title">Exam history</h1>
+  <div class="panel" [attr.aria-busy]="loading()">
+    @if (loading()) {
+      <mat-progress-bar mode="indeterminate" aria-label="Loading exam history" />
+    }
+    @if (error()) {
+      <div class="message" role="alert">
+        <p>{{ error() }}</p>
+        <button mat-stroked-button (click)="load()">Retry</button>
+      </div>
+    } @else if (history(); as page) {
+      @if (page.meta.total === 0) {
+        <div class="message" role="status">
+          <p>You haven't submitted any exams yet.</p>
+          <a mat-flat-button routerLink="/student/exams">View assigned exams</a>
+        </div>
+      } @else {
+        <div class="scroll">
+          <table
+            matSort
+            matSortDisableClear
+            [matSortActive]="sort.active"
+            [matSortDirection]="sort.direction"
+            [matSortDisabled]="loading()"
+            (matSortChange)="changeSort($event)"
+            aria-label="Submitted exams"
+          >
+            <thead>
+              <tr>
+                <th>Exam</th>
+                <th>Score</th>
+                <th mat-sort-header="percentage">Percentage</th>
+                <th>Result</th>
+                <th mat-sort-header="submittedAt" start="desc">Submitted</th>
+                <th>Review</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (attempt of page.data; track attempt.id) {
+                <tr>
+                  <th scope="row">{{ attempt.examTitle }}</th>
+                  @if (attempt.result; as result) {
+                    <td>{{ result.score }} / {{ result.totalMarks }}</td>
+                    <td>{{ result.percentage }}%</td>
+                    <td>
+                      @if (result.status === 'pending-review') {
+                        <span class="pending">Pending review</span>
+                      } @else if (result.passed) {
+                        <span class="passed">Passed</span>
+                      } @else {
+                        <span class="failed">Failed</span>
+                      }
+                    </td>
+                  } @else {
+                    <td colspan="3">Result unavailable</td>
+                  }
+                  <td>{{ attempt.submittedAt | date: 'medium' }}</td>
+                  <td>
+                    <a
+                      mat-button
+                      [routerLink]="['/student/results', attempt.id]"
+                      [attr.aria-label]="'View result for ' + attempt.examTitle"
+                      >View result</a
+                    >
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <mat-paginator
+          aria-label="Exam history pages"
+          [length]="page.meta.total"
+          [pageIndex]="pageIndex"
+          [pageSize]="pageSize"
+          [pageSizeOptions]="[5, 10, 20, 50]"
+          [disabled]="loading()"
+          (page)="changePage($event)"
+        />
+      }
+    }
+  </div>
+</section>

@@ -1,0 +1,63 @@
+:host {
+  display: block;
+  max-width: 1200px;
+  margin: auto;
+  color: var(--qa-color-text);
+}
+
+h1 {
+  margin: 0 0 var(--qa-space-lg);
+  font: var(--qa-font-heading);
+}
+
+.panel {
+  border: 1px solid var(--qa-color-border);
+  border-radius: var(--qa-radius-lg);
+  overflow: hidden;
+}
+
+.message {
+  padding: 32px 16px;
+  text-align: center;
+}
+.scroll {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+thead {
+  background: var(--qa-color-surface);
+}
+th,
+td {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--qa-color-border);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+tbody th {
+  white-space: normal;
+  min-width: 160px;
+  overflow-wrap: anywhere;
+}
+span {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 16px;
+  font-weight: 500;
+}
+.passed {
+  background: var(--qa-color-primary-container);
+  color: var(--qa-color-on-primary-container);
+}
+.failed {
+  background: var(--qa-color-error-container);
+  color: var(--qa-color-on-error-container);
+}
+.pending {
+  background: var(--qa-color-warning-container);
+  color: var(--qa-color-on-warning-container);
+}
