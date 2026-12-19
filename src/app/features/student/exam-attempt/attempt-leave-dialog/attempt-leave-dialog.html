@@ -1,0 +1,24 @@
+<h2 mat-dialog-title id="attempt-leave-title">Leave this exam attempt?</h2>
+
+<mat-dialog-content>
+  <p>Leaving this page does not pause the exam timer.</p>
+  @if (data.pendingChanges) {
+    <p>
+      Some answer or review changes are waiting in local recovery. Recovery is not guaranteed.
+    </p>
+  }
+  @if (!data.pendingChanges) {
+    <p>Your current answers are ready to submit.</p>
+  }
+  @if (data.submissionUnconfirmed) {
+    <p>
+      Submission is still being confirmed. Leaving may interrupt this page's status check; the
+      server remains authoritative.
+    </p>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="stay()">Stay in exam</button>
+  <button mat-flat-button type="button" (click)="leave()">Leave exam</button>
+</mat-dialog-actions>

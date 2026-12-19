@@ -1,0 +1,41 @@
+:host {
+  display: block;
+}
+
+.submission-counts {
+  display: grid;
+  gap: var(--qa-space-sm);
+  margin: 0 0 var(--qa-space-md);
+}
+
+.submission-counts div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--qa-space-md);
+}
+
+.submission-counts dt {
+  color: var(--qa-color-text-secondary);
+}
+
+.submission-counts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.pending-warning {
+  padding: var(--qa-space-md);
+  border: 1px solid var(--qa-color-warning);
+  border-radius: var(--qa-radius-md);
+  background: var(--qa-color-warning-container);
+  color: var(--qa-color-on-warning-container);
+}
+
+mat-dialog-content {
+  max-width: 34rem;
+  color: var(--qa-color-text);
+}
+
+mat-dialog-actions button {
+  min-height: 44px;
+}

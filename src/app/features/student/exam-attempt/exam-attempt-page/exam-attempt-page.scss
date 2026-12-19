@@ -1,0 +1,239 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.attempt-page {
+  display: grid;
+  gap: var(--qa-space-lg);
+  width: 100%;
+  max-width: 960px;
+  margin-inline: auto;
+  color: var(--qa-color-text);
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--qa-space-md);
+}
+
+.page-header h1,
+.page-header p,
+.page-message h2,
+.page-message p,
+.attempt-summary h2,
+.completion-progress p,
+.integration-note {
+  margin: 0;
+}
+
+.page-header h1 {
+  font: var(--qa-font-heading);
+}
+
+.page-header p {
+  margin-top: var(--qa-space-xs);
+  color: var(--qa-color-text-secondary);
+}
+
+.page-header a,
+.page-message button {
+  min-height: 44px;
+}
+
+.page-status,
+.page-message,
+.attempt-summary,
+.integration-note {
+  padding: var(--qa-space-lg);
+  border: 1px solid var(--qa-color-border);
+  border-radius: var(--qa-radius-lg);
+  background: var(--qa-color-surface);
+}
+
+.page-status {
+  display: grid;
+  justify-items: center;
+  gap: var(--qa-space-md);
+}
+
+.page-status p {
+  margin: 0;
+}
+
+.page-message {
+  display: grid;
+  justify-items: start;
+  gap: var(--qa-space-md);
+}
+
+.page-message h2,
+.attempt-summary h2 {
+  font: var(--qa-font-title);
+}
+
+.page-error {
+  border-color: var(--qa-color-error);
+  background: var(--qa-color-error-container);
+  color: var(--qa-color-on-error-container);
+}
+
+.save-error {
+  color: var(--qa-color-error);
+}
+
+.recovery-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--qa-space-sm) var(--qa-space-md);
+  min-width: 0;
+  padding: var(--qa-space-md) var(--qa-space-lg);
+  border: 1px solid var(--qa-color-border);
+  border-radius: var(--qa-radius-lg);
+  background: var(--qa-color-surface);
+  color: var(--qa-color-text-secondary);
+}
+
+.recovery-status p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.recovery-status--warning {
+  border-color: var(--qa-color-warning);
+  background: var(--qa-color-warning-container);
+  color: var(--qa-color-on-warning-container);
+}
+
+.recovery-status button {
+  min-height: 44px;
+}
+
+.submission-status {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--qa-space-md);
+  min-width: 0;
+  padding: var(--qa-space-md) 0;
+}
+
+.submission-status p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.submission-status button {
+  min-height: 44px;
+}
+
+.submission-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--qa-space-sm);
+}
+
+.attempt-summary {
+  display: grid;
+  gap: var(--qa-space-md);
+}
+
+.attempt-summary-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--qa-space-md);
+}
+
+.attempt-summary-heading h2 {
+  margin: 0;
+  font: var(--qa-font-title);
+}
+
+.page-expired {
+  border-color: var(--qa-color-warning);
+  background: var(--qa-color-warning-container);
+  color: var(--qa-color-on-warning-container);
+}
+
+.save-error {
+  margin: 0;
+  font-weight: 600;
+}
+
+.completion-progress {
+  display: grid;
+  gap: var(--qa-space-sm);
+}
+
+.completion-progress p {
+  color: var(--qa-color-text-secondary);
+}
+
+.question-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--qa-space-md);
+}
+
+.question-controls > button {
+  min-height: 44px;
+}
+
+.review-status {
+  margin: 0;
+  color: var(--qa-color-text-secondary);
+}
+
+.attempt-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--qa-space-md);
+  margin: 0;
+}
+
+.attempt-details dt {
+  margin-bottom: var(--qa-space-xs);
+  color: var(--qa-color-text-secondary);
+  font-size: 0.875rem;
+}
+
+.attempt-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.integration-note {
+  color: var(--qa-color-text-secondary);
+}
+
+:where(button, a):focus-visible {
+  outline: 3px solid var(--qa-color-primary);
+  outline-offset: 3px;
+}
+
+@media (max-width: 560px) {
+  .page-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .page-header a {
+    align-self: flex-start;
+  }
+
+  .attempt-summary-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .question-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+}

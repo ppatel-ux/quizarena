@@ -1,0 +1,75 @@
+<h2 mat-dialog-title id="exam-instructions-title">Confirm start: {{ exam.title }}</h2>
+
+<mat-dialog-content>
+  <p class="exam-instructions">{{ exam.instructions }}</p>
+
+  <dl class="exam-details">
+    <div>
+      <dt>Duration</dt>
+      <dd>{{ exam.durationMinutes }} minutes</dd>
+    </div>
+    <div>
+      <dt>Total marks</dt>
+      <dd>{{ exam.totalMarks }}</dd>
+    </div>
+    <div>
+      <dt>Questions</dt>
+      <dd>{{ exam.questionCount }}</dd>
+    </div>
+    <div>
+      <dt>Pass percentage</dt>
+      <dd>{{ exam.passPercentage }}%</dd>
+    </div>
+    <div>
+      <dt>Opens</dt>
+      <dd>{{ exam.opensAt | date: 'medium' }}</dd>
+    </div>
+    <div>
+      <dt>Closes</dt>
+      <dd>{{ exam.closesAt | date: 'medium' }}</dd>
+    </div>
+    <!-- <div>
+      <dt>Negative marking</dt>
+      <dd>
+        @if (exam.negativeMarking.enabled) {
+          {{ exam.negativeMarking.deduction }} mark(s) deducted for a wrong answer
+        } @else {
+          Disabled
+        }
+      </dd>
+    </div> -->
+  </dl>
+
+  <section class="important-information" aria-labelledby="attempt-rules-title">
+    <h3 id="attempt-rules-title">Before you start</h3>
+    <ul>
+      <li>
+        The timer begins when the server creates your attempt. Its deadline is the earlier of the
+        exam duration and the exam closing time.
+      </li>
+      <li>
+        The server clock is authoritative. At the deadline, answer editing stops; the server
+        automatically submits after its in-flight request grace interval.
+      </li>
+      <li>
+        Answers are saved automatically while you work. Browser recovery is best-effort and does
+        not replace server-confirmed saving. Review pending-save warnings before leaving or
+        submitting.
+      </li>
+      <li>
+        The server accepts requests already in progress for up to 30 seconds after the deadline.
+        After that grace period, it automatically submits the answers it has received. This does not
+        extend your exam deadline.
+      </li>
+      <li>
+        You may submit manually before time expires. At the deadline the server automatically
+        submits; leaving the page does not pause the timer.
+      </li>
+    </ul>
+  </section>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="cancel()">Cancel</button>
+  <button mat-flat-button type="button" (click)="confirmStart()">Start exam</button>
+</mat-dialog-actions>

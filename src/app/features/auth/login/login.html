@@ -54,6 +54,12 @@
             You have successfully signed in as
             {{ currentUser()?.role }}.
           </p>
+
+          @if (persistenceWarning(); as warning) {
+            <div class="warning-message" role="alert">
+              {{ warning }}
+            </div>
+          }
         </section>
       } @else {
         @if (persistenceWarning(); as warning) {

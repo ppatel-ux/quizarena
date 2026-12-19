@@ -1,0 +1,504 @@
+<main class="exam-builder">
+  <header class="page-header">
+    <div>
+      <p class="eyebrow">Teacher workspace</p>
+      <h1>
+        @if (isPublished()) {
+          Edit published exam
+        } @else {
+          {{ isEditing() ? 'Edit exam draft' : 'Create exam draft' }}
+        }
+      </h1>
+      <p class="page-description">
+        @if (isPublished()) {
+          Only the title, instructions and closing time can be changed after publication.
+        } @else {
+          Save an incomplete draft and continue editing later.
+        }
+      </p>
+    </div>
+    <a mat-button routerLink="/teacher/exams" [queryParams]="listQueryParams">Back to exams</a>
+  </header>
+
+  @if (isLoading()) {
+    <p class="loading-message" role="status" aria-live="polite">Loading exam…</p>
+  }
+
+  @if (isPublishing()) {
+    <p class="loading-message" role="status" aria-live="polite">
+      Publishing exam and verifying its saved status…
+    </p>
+  } @else if (isReconciling()) {
+    <p class="loading-message" role="status" aria-live="polite">Checking the server exam status…</p>
+  }
+
+  @if (errorMessage()) {
+    <section class="inline-error" role="alert">
+      <p>{{ errorMessage() }}</p>
+      @if (isEditing() && !exam() && !isLoading()) {
+        <button mat-stroked-button type="button" (click)="retryExam()">Retry loading</button>
+      }
+    </section>
+  }
+
+  @if (fieldErrors().length > 0) {
+    <section class="inline-error" role="alert">
+      <h2>Review the following fields</h2>
+      <ul>
+        @for (fieldError of fieldErrors(); track fieldError.field) {
+          <li><strong>{{ fieldError.field }}:</strong> {{ fieldError.message }}</li>
+        }
+      </ul>
+    </section>
+  }
+
+  @if (domainError()) {
+    <p class="field-error" role="alert">{{ domainError() }}</p>
+  }
+
+  @if (serverConflict()) {
+    <section class="inline-error" role="alert">
+      <p>The server exam changed while you were editing. Reload before making another change.</p>
+      <button mat-stroked-button type="button" (click)="reloadServerExam()" [disabled]="isReconciling()">
+        Reload server version
+      </button>
+    </section>
+  }
+
+  @if (mutationUncertain()) {
+    <section class="inline-warning" role="alert">
+      <p>Do not repeat this mutation until its server outcome is checked.</p>
+      @if (isEditing() || examId() !== null) {
+        <button
+          mat-stroked-button
+          type="button"
+          (click)="checkMutationOutcome()"
+          [disabled]="isReconciling()"
+        >
+          {{ publishOutcomeUncertain() ? 'Check publish status' : 'Check save outcome' }}
+        </button>
+      } @else {
+        <a mat-button routerLink="/teacher/exams" [queryParams]="listQueryParams">
+          Return to exam list and check for the draft
+        </a>
+      }
+    </section>
+  }
+
+  @if (retryableMutation()) {
+    <button mat-stroked-button type="button" (click)="retryMutation()" [disabled]="isMutating()">
+      {{ pendingSaveForPublish() ? 'Retry save and publish' : 'Retry save' }}
+    </button>
+  }
+
+  @if (retryablePublish() && !retryableMutation()) {
+    <button mat-stroked-button type="button" (click)="retryMutation()" [disabled]="isMutating()">
+      Retry publish
+    </button>
+  }
+
+  @if (!isEditing() && examId() !== null && exam()?.status === 'draft') {
+    <p class="helper-text">
+      Draft saved. If you leave this page, continue later from
+      <a [routerLink]="['/teacher/exams', examId(), 'edit']" [queryParams]="listQueryParams">
+        the saved draft
+      </a>.
+    </p>
+  }
+
+  @if (isEditing() && !exam() && !isLoading()) {
+    <p class="empty-state">Exam details are unavailable. Reload the exam or return to the list.</p>
+  } @else if (!isLoading()) {
+    <form [formGroup]="form" (ngSubmit)="saveDraft()" novalidate>
+      <section class="form-section" aria-labelledby="exam-details-heading">
+        <h2 id="exam-details-heading">Exam details</h2>
+        <mat-form-field appearance="outline" class="full-width">
+          <mat-label>Title</mat-label>
+          <input matInput maxlength="120" formControlName="title" />
+          @if (form.controls.title.touched && form.controls.title.invalid) {
+            <mat-error>Enter a title between 3 and 120 characters.</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" class="full-width">
+          <mat-label>Instructions</mat-label>
+          <textarea matInput rows="3" maxlength="2000" formControlName="instructions"></textarea>
+          @if (form.controls.instructions.touched && form.controls.instructions.invalid) {
+            <mat-error>Instructions must be at most 2,000 characters.</mat-error>
+          }
+        </mat-form-field>
+      </section>
+
+      <section class="form-section" aria-labelledby="schedule-heading">
+        <h2 id="schedule-heading">Schedule and grading</h2>
+        <div class="form-grid">
+          <mat-form-field appearance="outline">
+            <mat-label>Duration (minutes)</mat-label>
+            <input matInput type="number" min="1" max="300" step="1" formControlName="durationMinutes" />
+            @if (form.controls.durationMinutes.touched && form.controls.durationMinutes.invalid) {
+              <mat-error>Use a whole number from 1 to 300.</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Pass percentage</mat-label>
+            <input matInput type="number" min="0" max="100" step="any" formControlName="passPercentage" />
+            @if (form.controls.passPercentage.touched && form.controls.passPercentage.invalid) {
+              <mat-error>Use a number from 0 to 100.</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Opens at (local time)</mat-label>
+            <input matInput type="datetime-local" step="1" formControlName="opensAt" />
+            @if (form.controls.opensAt.touched && form.controls.opensAt.invalid) {
+              <mat-error>Enter a valid local date and time.</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Closes at (local time)</mat-label>
+            <input matInput type="datetime-local" step="1" formControlName="closesAt" />
+            @if (form.controls.closesAt.touched && form.controls.closesAt.invalid) {
+              <mat-error>Enter a valid local date and time.</mat-error>
+            }
+          </mat-form-field>
+        </div>
+        <p class="helper-text">
+          Times use your local zone ({{ localTimeZone }}) and are sent to the server as UTC.
+        </p>
+      </section>
+
+      @if (isPublished()) {
+        <section class="form-section" aria-labelledby="published-classes-heading">
+          <h2 id="published-classes-heading">Assigned classes</h2>
+          <p>{{ assignedClasses() }}</p>
+        </section>
+        <section class="form-section" aria-labelledby="published-questions-heading">
+          <h2 id="published-questions-heading">Published question snapshot</h2>
+          <p>{{ questionCount() }} questions · {{ totalMarks() }} marks</p>
+          @for (selection of selectedQuestions.controls; track selection; let index = $index) {
+            <article class="published-question">
+              <span>{{ index + 1 }}.</span>
+              @if (questionInfo(selection.controls.questionId.value); as detail) {
+                <span>{{ detail.text }}</span>
+              } @else {
+                <span>Question #{{ selection.controls.questionId.value }}</span>
+              }
+              <strong>{{ selection.controls.marks.value }} marks</strong>
+            </article>
+          }
+        </section>
+      }
+
+      @if (!isPublished()) {
+        <section class="form-section" aria-labelledby="classes-heading">
+          <h2 id="classes-heading">Assign classes</h2>
+          @if (classesError()) {
+            <div class="inline-error" role="alert">
+              <p>{{ classesError() }}</p>
+              <button
+                mat-stroked-button
+                type="button"
+                (click)="retryClasses()"
+                [disabled]="isLoadingClasses()"
+              >
+                Retry classes
+              </button>
+            </div>
+          }
+          <mat-form-field appearance="outline" class="full-width">
+            <mat-label>Classes</mat-label>
+            <mat-select formControlName="classIds" multiple>
+              @for (teacherClass of classes(); track teacherClass.id) {
+                <mat-option [value]="teacherClass.id">
+                  {{ teacherClass.name }}
+                </mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </section>
+
+        <section class="form-section" aria-labelledby="settings-heading" formGroupName="settings">
+          <h2 id="settings-heading">Exam settings</h2>
+          <mat-checkbox formControlName="shuffleQuestions">Shuffle question order for students</mat-checkbox>
+          <mat-checkbox formControlName="shuffleOptions">Shuffle answer options for students</mat-checkbox>
+
+          <div formGroupName="negativeMarking" class="negative-marking">
+            <mat-checkbox formControlName="enabled">Enable negative marking</mat-checkbox>
+            @if (form.controls.settings.controls.negativeMarking.controls.enabled.value) {
+              <mat-form-field appearance="outline">
+                <mat-label>Deduction per wrong answer</mat-label>
+                <input
+                  matInput
+                  type="number"
+                  min="0.25"
+                  max="10"
+                  step="any"
+                  formControlName="deduction"
+                />
+                @if (form.controls.settings.controls.negativeMarking.controls.deduction.touched &&
+                    form.controls.settings.controls.negativeMarking.controls.deduction.invalid) {
+                  <mat-error>Use a number from 0.25 to 10.</mat-error>
+                }
+              </mat-form-field>
+            }
+          </div>
+          @if (form.errors?.['negativeMarkingDeduction']) {
+            <p class="field-error" role="alert">Negative marking needs a deduction from 0.25 to 10.</p>
+          }
+        </section>
+
+        <section class="form-section" aria-labelledby="selected-questions-heading">
+          <div class="section-header">
+            <div>
+              <h2 id="selected-questions-heading">Selected questions</h2>
+              <p>{{ questionCount() }} questions · {{ totalMarks() }} marks</p>
+            </div>
+          </div>
+
+          @if (form.errors?.['questionLimit']) {
+            <p class="field-error" role="alert">An exam can have at most 100 questions.</p>
+          }
+          @if (form.errors?.['duplicateQuestions']) {
+            <p class="field-error" role="alert">A question can only be selected once.</p>
+          }
+
+          <div
+            class="selected-list"
+            formArrayName="questions"
+            cdkDropList
+            [cdkDropListDisabled]="isPublished() || isMutating()"
+            (cdkDropListDropped)="reorderQuestion($event)"
+            aria-label="Selected exam questions. Use move up and down buttons to reorder."
+          >
+            @for (selection of selectedQuestions.controls; track selection; let index = $index) {
+              <article class="selected-question" cdkDrag [cdkDragDisabled]="isPublished() || isMutating()">
+                <span class="question-index" aria-hidden="true">{{ index + 1 }}</span>
+                <div class="selected-question-content" [formGroupName]="index">
+                  @if (questionInfo(selection.controls.questionId.value); as detail) {
+                    <h3>{{ detail.text }}</h3>
+                    <p class="question-metadata">
+                      {{ detail.subject ?? 'Unknown subject' }} · {{ detail.topic }} ·
+                      {{ questionTypeLabel(detail.type) }} · {{ detail.difficulty | titlecase }}
+                      @if (detail.status === 'archived') {
+                        <span class="archived-label">Archived · already in this draft</span>
+                      }
+                    </p>
+                  } @else {
+                    <h3>Unavailable question #{{ selection.controls.questionId.value }}</h3>
+                    <p class="field-error">Remove this question before saving the draft.</p>
+                  }
+                  <mat-form-field appearance="outline" class="marks-field">
+                    <mat-label>Assigned marks</mat-label>
+                    <input matInput type="number" min="1" max="20" step="1" formControlName="marks" />
+                    @if (selection.controls.marks.touched && selection.controls.marks.invalid) {
+                      <mat-error>Use a whole number from 1 to 20.</mat-error>
+                    }
+                  </mat-form-field>
+                </div>
+                <div class="question-actions">
+                  <button
+                    mat-button
+                    type="button"
+                    (click)="moveQuestion(index, -1)"
+                    [disabled]="index === 0 || isMutating()"
+                    [attr.aria-label]="'Move question ' + (index + 1) + ' up'"
+                  >
+                    Move up
+                  </button>
+                  <button
+                    mat-button
+                    type="button"
+                    (click)="moveQuestion(index, 1)"
+                    [disabled]="index === selectedQuestions.length - 1 || isMutating()"
+                    [attr.aria-label]="'Move question ' + (index + 1) + ' down'"
+                  >
+                    Move down
+                  </button>
+                  <button
+                    mat-button
+                    type="button"
+                    (click)="removeQuestion(index)"
+                    [disabled]="isMutating()"
+                    [attr.aria-label]="'Remove question ' + (index + 1)"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </article>
+            } @empty {
+              <p class="empty-inline">No questions selected yet.</p>
+            }
+          </div>
+        </section>
+
+        <section class="form-section question-picker" aria-labelledby="question-picker-heading">
+          <h2 id="question-picker-heading">Add questions from the bank</h2>
+          <p class="helper-text">
+            Only active questions can be added. Existing archived selections remain in this draft but
+            cannot be added again.
+          </p>
+          @if (subjectsError()) {
+            <div class="inline-error" role="alert">
+              <p>{{ subjectsError() }}</p>
+              <button mat-stroked-button type="button" (click)="retrySubjects()" [disabled]="isLoadingSubjects()">
+                Retry subjects
+              </button>
+            </div>
+          }
+
+          <div class="picker-filters">
+            <mat-form-field appearance="outline" class="picker-search">
+              <mat-label>Search questions</mat-label>
+              <input matInput [formControl]="pickerSearchControl" autocomplete="off" />
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Subject</mat-label>
+              <mat-select [formControl]="pickerSubjectControl">
+                <mat-option [value]="null">All subjects</mat-option>
+                @for (subject of subjects(); track subject.id) {
+                  <mat-option [value]="subject.id">{{ subject.name }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Topic</mat-label>
+              <mat-select [formControl]="pickerTopicControl" [disabled]="topics().length === 0">
+                <mat-option value="">All topics</mat-option>
+                @for (topic of topics(); track topic) {
+                  <mat-option [value]="topic">{{ topic }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Difficulty</mat-label>
+              <mat-select [formControl]="pickerDifficultyControl">
+                <mat-option [value]="null">All difficulties</mat-option>
+                @for (difficulty of difficultyOptions; track difficulty) {
+                  <mat-option [value]="difficulty">{{ difficulty | titlecase }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Question type</mat-label>
+              <mat-select [formControl]="pickerTypeControl">
+                <mat-option [value]="null">All types</mat-option>
+                @for (type of typeOptions; track type) {
+                  <mat-option [value]="type">{{ questionTypeLabel(type) }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          </div>
+
+          @if (isLoadingQuestions()) {
+            <p class="loading-message" role="status" aria-live="polite">Searching active questions…</p>
+          }
+          @if (pickerError()) {
+            <div class="inline-error" role="alert">
+              <p>{{ pickerError() }}</p>
+              <button mat-stroked-button type="button" (click)="retryQuestions()">Retry questions</button>
+            </div>
+          } @else if (!isLoadingQuestions() && availableQuestions().length === 0) {
+            <p class="empty-inline">No matching active questions.</p>
+          } @else {
+            <div class="available-list" [attr.aria-busy]="isLoadingQuestions()">
+              @for (question of availableQuestions(); track question.id) {
+                <article class="available-question">
+                  <div>
+                    <h3>{{ question.text }}</h3>
+                    <p class="question-metadata">
+                      {{ question.subject }} · {{ question.topic }} ·
+                      {{ questionTypeLabel(question.type) }} · {{ question.difficulty | titlecase }} ·
+                      {{ question.marks }} default marks
+                    </p>
+                  </div>
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    (click)="addQuestion(question)"
+                    [disabled]="isQuestionSelected(question.id) || selectedQuestions.length >= 100 || isMutating()"
+                  >
+                    {{ isQuestionSelected(question.id) ? 'Selected' : 'Add' }}
+                  </button>
+                </article>
+              }
+            </div>
+            @if (pickerMeta(); as pagination) {
+              <mat-paginator
+                [length]="pagination.total"
+                [pageIndex]="pickerQuery().page - 1"
+                [pageSize]="pickerQuery().limit"
+                [pageSizeOptions]="pageSizes"
+                [showFirstLastButtons]="true"
+                aria-label="Available question pages"
+                (page)="onPickerPage($event)"
+              />
+            }
+          }
+        </section>
+
+        <section class="form-section readiness" aria-labelledby="publish-readiness-heading">
+          <h2 id="publish-readiness-heading">Publishing readiness</h2>
+          <p>A draft can be saved while incomplete. These requirements are checked before publishing.</p>
+          @if (publishReadiness().length === 0) {
+            <p class="ready-message">Current draft meets the listed completeness checks.</p>
+          } @else {
+            <ul>
+              @for (requirement of publishReadiness(); track requirement) {
+                <li>{{ requirement }}</li>
+              }
+            </ul>
+          }
+        </section>
+      }
+
+      <footer class="form-actions">
+        <button mat-button type="button" (click)="cancel()" [disabled]="isMutating()">Cancel</button>
+        @if (!isPublished()) {
+          <button
+            mat-stroked-button
+            type="button"
+            (click)="publish()"
+            [disabled]="
+              serverConflict() ||
+              mutationUncertain() ||
+              publishOutcomeUncertain() ||
+              isMutating() ||
+              isLoading() ||
+              (isEditing() && !exam())
+            "
+          >
+            @if (isPublishing()) {
+              Publishing…
+            } @else {
+              Publish exam
+            }
+          </button>
+        }
+        <button
+          mat-flat-button
+          color="primary"
+          type="submit"
+          [disabled]="
+            serverConflict() ||
+            mutationUncertain() ||
+            publishOutcomeUncertain() ||
+            isMutating() ||
+            (isEditing() && !exam())
+          "
+        >
+          @if (isSaving()) {
+            Saving…
+          } @else if (isPublishing()) {
+            Publishing…
+          } @else if (isReconciling()) {
+            Checking status…
+          } @else {
+            {{ isPublished() ? 'Save permitted changes' : 'Save draft' }}
+          }
+        </button>
+      </footer>
+    </form>
+  }
+</main>

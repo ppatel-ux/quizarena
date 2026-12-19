@@ -1,0 +1,15 @@
+:host {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+}
+
+.error-page {
+  max-width: 520px;
+  padding: var(--qa-space-2xl);
+  text-align: center;
+}
+
+.error-page p {
+  color: var(--qa-color-text-secondary);
+}

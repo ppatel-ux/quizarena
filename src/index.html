@@ -5,6 +5,30 @@
   <title>QuizArena</title>
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Seed the theme before the app stylesheet to minimize first-paint flashing. -->
+  <script>
+    (() => {
+      const root = document.documentElement;
+      let theme = 'light';
+
+      try {
+        theme = window.matchMedia('(prefers-color-scheme: dark)').matches
+          ? 'dark'
+          : 'light';
+      } catch {}
+
+      try {
+        const savedTheme = window.localStorage.getItem('quizarena:theme');
+
+        if (savedTheme === 'light' || savedTheme === 'dark') {
+          theme = savedTheme;
+        }
+      } catch {}
+
+      root.dataset['theme'] = theme;
+      root.style.colorScheme = theme;
+    })();
+  </script>
   <link rel="icon" type="image/x-icon" href="favicon.ico">
 </head>
 <body>

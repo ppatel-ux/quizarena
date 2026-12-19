@@ -1,18 +1,20 @@
-import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { Service, inject } from '@angular/core';
+import {
+  HttpClient,
+  HttpContext
+} from '@angular/common/http';
 import { Observable } from 'rxjs';
 
 import { API_BASE_URL } from '../http/api-base-url.token';
+import { SKIP_GLOBAL_NOTIFICATIONS } from '../http/notification-context.token';
 
 import {
   AuthUser,
   LoginRequest,
   LoginResponse
-} from './auth.model';
+} from './models/auth.models';
 
-@Injectable({
-  providedIn: 'root'
-})
+@Service()
 export class AuthApiService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = inject(API_BASE_URL);
@@ -20,19 +22,24 @@ export class AuthApiService {
   login(credentials: LoginRequest): Observable<LoginResponse> {
     return this.http.post<LoginResponse>(
       `${this.baseUrl}/auth/login`,
-      credentials
+      credentials,
+      {
+        context: new HttpContext().set(
+          SKIP_GLOBAL_NOTIFICATIONS,
+          true
+        )
+      }
     );
   }
 
-  getCurrentUser(accessToken: string): Observable<AuthUser> {
-    // TODO: Remove explicit token parameter and header
-    // when the authentication interceptor is implemented.
+  getCurrentUser(): Observable<AuthUser> {
     return this.http.get<AuthUser>(
       `${this.baseUrl}/auth/me`,
       {
-        headers: {
-          Authorization: `Bearer ${accessToken}`
-        }
+        context: new HttpContext().set(
+          SKIP_GLOBAL_NOTIFICATIONS,
+          true
+        )
       }
     );
   }

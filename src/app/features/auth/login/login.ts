@@ -1,6 +1,5 @@
 import {
   Component,
-  ChangeDetectionStrategy,
   DestroyRef,
   inject,
   signal
@@ -12,8 +11,8 @@ import {
   Validators
 } from '@angular/forms';
 
-import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
 
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -21,6 +20,12 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 
 import { AuthService } from '../../../core/auth/auth.service';
+import { UserRole } from '../../../core/auth/models/auth.models';
+import { ApiError } from '../../../core/models/api-error.model';
+import {
+  getRoleDefaultRoute,
+  getValidatedReturnUrl
+} from '../../../core/routing/return-url';
 
 @Component({
   selector: 'app-login',
@@ -32,19 +37,19 @@ import { AuthService } from '../../../core/auth/auth.service';
     MatProgressSpinnerModule
   ],
   templateUrl: './login.html',
-  styleUrl: './login.scss',
-  changeDetection: ChangeDetectionStrategy.OnPush
+  styleUrl: './login.scss'
 })
 export class Login {
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly destroyRef = inject(DestroyRef);
   private readonly auth = inject(AuthService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   protected readonly authState = this.auth.state;
   protected readonly isLoggingIn = this.auth.isLoggingIn;
   protected readonly isAuthenticated = this.auth.isAuthenticated;
   protected readonly currentUser = this.auth.currentUser;
-  protected readonly persistenceWarning =
-    this.auth.persistenceWarning;
+  protected readonly persistenceWarning = this.auth.persistenceWarning;
 
   protected readonly hidePassword = signal(true);
   protected readonly loginError = signal<string | null>(null);
@@ -66,10 +71,16 @@ export class Login {
     this.hidePassword.update(hidden => !hidden);
   }
 
-  protected retrySession(): void {
-    void this.auth.retryInitialization();
+  protected async retrySession(): Promise<void> {
+    await this.auth.retryInitialization();
+
+    const user = this.auth.currentUser();
+
+    if (user) {
+      this.navigateAfterAuthentication(user.role);
+    }
   }
-  protected onSubmit(): void {
+  protected async onSubmit(): Promise<void> {
     if (
       this.isLoggingIn() ||
       this.isAuthenticated() ||
@@ -87,25 +98,36 @@ export class Login {
 
     const { email, password } = this.loginForm.getRawValue();
 
-    this.auth.login({
-      email,
-      password
-    })
-    .pipe(takeUntilDestroyed(this.destroyRef))
-    .subscribe({
-      next: () => {
-        this.loginForm.controls.password.reset();
-        this.hidePassword.set(true);
-      },
-      error: (error: unknown) => {
-        this.loginError.set(this.getLoginErrorMessage(error));
-      }
-    });
+    try {
+      const user = await this.auth.login({ email, password });
+      this.loginForm.controls.password.reset();
+      this.hidePassword.set(true);
+      this.navigateAfterAuthentication(user.role);
+    } catch (error: unknown) {
+      this.loginError.set(this.getLoginErrorMessage(error));
+    }
+  }
+
+  private navigateAfterAuthentication(role: UserRole): void {
+    const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
+    const destination =
+      getValidatedReturnUrl(this.router, returnUrl, role) ??
+      getRoleDefaultRoute(role);
+
+    void this.router.navigateByUrl(destination);
   }
 
   private getLoginErrorMessage(error: unknown): string {
-    if (!(error instanceof HttpErrorResponse)) {
+    if (!(error instanceof ApiError)) {
       return 'Unable to sign in. Please try again.';
+    }
+
+    if (error.code === 'INVALID_CREDENTIALS') {
+      return 'Incorrect email or password.';
+    }
+
+    if (error.code === 'ACCOUNT_DEACTIVATED') {
+      return 'Your account has been deactivated. Please contact your administrator.';
     }
 
     switch (error.status) {
@@ -117,9 +139,6 @@ export class Login {
 
       case 401:
         return 'Incorrect email or password.';
-
-      case 403:
-        return 'Your account has been deactivated. Please contact your administrator.';
 
       case 429:
         return 'Too many requests. Please try again later.';

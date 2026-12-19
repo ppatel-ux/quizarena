@@ -1,0 +1,12 @@
+:host {
+  display: block;
+}
+
+mat-dialog-content {
+  max-width: 32rem;
+  color: var(--qa-color-text);
+}
+
+mat-dialog-actions button {
+  min-height: 44px;
+}

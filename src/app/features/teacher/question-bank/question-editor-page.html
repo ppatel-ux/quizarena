@@ -1,0 +1,286 @@
+<main class="question-editor">
+  <header class="page-header">
+    <div>
+      <p class="eyebrow">Teacher workspace</p>
+      <h1>{{ isEditing() ? 'Edit question' : 'Create question' }}</h1>
+      <p class="page-description">Define the question and its answer format.</p>
+    </div>
+    <a mat-button routerLink="/teacher/question-bank" [queryParams]="listQueryParams">Back to question bank</a>
+  </header>
+
+  @if (isLoading()) {
+    <p class="loading-message" role="status" aria-live="polite">Loading question…</p>
+  }
+
+  @if (subjectsLoading()) {
+    <p class="loading-message" role="status" aria-live="polite">Loading subjects…</p>
+  }
+
+  @if (errorMessage()) {
+    <section class="inline-error" role="alert">
+      <p>{{ errorMessage() }}</p>
+      @if (isEditing() && !question() && !isLoading()) {
+        <button mat-stroked-button type="button" (click)="retryQuestionLoad()">Retry loading</button>
+      }
+      @if (subjects().length === 0 && !subjectsLoading()) {
+        <button mat-stroked-button type="button" (click)="retrySubjects()">Retry subjects</button>
+      }
+    </section>
+  }
+
+  @if (question()?.usage?.publishedExams; as publishedExamCount) {
+    @if (publishedExamCount > 0) {
+      <aside class="info-banner">
+        This question is used by {{ publishedExamCount }} published exam(s). Published exams keep
+        their frozen question copy; edits here affect the question bank only.
+      </aside>
+    }
+  }
+
+  @if (serverFieldErrors().length > 0) {
+    <section class="inline-error" role="alert">
+      <h2>Review the following fields</h2>
+      <ul>
+        @for (fieldError of serverFieldErrors(); track fieldError.field) {
+          <li><strong>{{ fieldError.field }}:</strong> {{ fieldError.message }}</li>
+        }
+      </ul>
+    </section>
+  }
+
+  @if (domainError()) {
+    <p class="field-error" role="alert">{{ domainError() }}</p>
+  }
+
+  @if (isEditing() && !question() && !isLoading()) {
+    <p class="empty-state">Question details are unavailable. Reload the question or return to the bank.</p>
+  } @else if (!isLoading()) {
+    <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+      <section class="form-section" aria-labelledby="question-details-heading">
+        <h2 id="question-details-heading">Question details</h2>
+        <div class="form-grid">
+          <mat-form-field appearance="outline">
+            <mat-label>Subject</mat-label>
+            <mat-select formControlName="subjectId">
+              @for (subject of subjects(); track subject.id) {
+                <mat-option [value]="subject.id">{{ subject.name }}</mat-option>
+              }
+            </mat-select>
+            @if (form.controls.subjectId.touched && form.controls.subjectId.hasError('required')) {
+              <mat-error>Select a subject.</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Topic</mat-label>
+            <mat-select formControlName="topic" [disabled]="topics().length === 0">
+              @for (topic of topics(); track topic) {
+                <mat-option [value]="topic">{{ topic }}</mat-option>
+              }
+            </mat-select>
+            @if (form.controls.topic.touched && form.controls.topic.invalid) {
+              <mat-error>Select a topic.</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Difficulty</mat-label>
+            <mat-select formControlName="difficulty">
+              @for (difficulty of difficulties; track difficulty) {
+                <mat-option [value]="difficulty">{{ difficulty | titlecase }}</mat-option>
+              }
+            </mat-select>
+            @if (form.controls.difficulty.touched && form.controls.difficulty.hasError('required')) {
+              <mat-error>Select a difficulty.</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Marks</mat-label>
+            <input matInput type="number" min="1" max="10" step="1" formControlName="marks" />
+            @if (form.controls.marks.touched && form.controls.marks.invalid) {
+              <mat-error>Enter a whole number from 1 to 10.</mat-error>
+            }
+          </mat-form-field>
+        </div>
+
+        <mat-form-field appearance="outline" class="full-width">
+          <mat-label>Question text</mat-label>
+          <textarea matInput rows="4" maxlength="1000" formControlName="text"></textarea>
+          @if (form.controls.text.touched && form.controls.text.invalid) {
+            <mat-error>Enter question text between 5 and 1,000 characters.</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" class="type-field">
+          <mat-label>Question type</mat-label>
+          <mat-select formControlName="type">
+            @for (type of questionTypes; track type) {
+              <mat-option [value]="type">{{ typeLabel(type) }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      </section>
+
+      @if (form.controls.type.value === 'single' || form.controls.type.value === 'multiple') {
+        <section class="form-section" aria-labelledby="options-heading" formArrayName="options">
+          <div class="section-header">
+            <div>
+              <h2 id="options-heading">Answer options</h2>
+              <p>
+                {{ form.controls.type.value === 'single' ? 'Select exactly one correct option.' : 'Select one or more correct options.' }}
+              </p>
+            </div>
+            <button mat-stroked-button type="button" (click)="addOption()" [disabled]="options.length >= 6">
+              Add option
+            </button>
+          </div>
+
+          @for (option of options.controls; track option; let index = $index) {
+            <div class="option-row" [formGroupName]="index">
+              <mat-form-field appearance="outline">
+                <mat-label>Option {{ index + 1 }}</mat-label>
+                <input matInput maxlength="300" formControlName="text" />
+              </mat-form-field>
+              <mat-checkbox
+                formControlName="isCorrect"
+                [attr.aria-label]="'Mark option ' + (index + 1) + ' as correct'"
+              >
+                Correct
+              </mat-checkbox>
+              <button
+                mat-button
+                type="button"
+                (click)="removeOption(index)"
+                [disabled]="options.length <= 2"
+                [attr.aria-label]="'Remove option ' + (index + 1)"
+              >
+                Remove
+              </button>
+            </div>
+          }
+
+          @if (form.errors?.['optionCount']) {
+            <p class="field-error" role="alert">Add between 2 and 6 options.</p>
+          }
+          @if (form.errors?.['optionTextInvalid']) {
+            <p class="field-error" role="alert">Each option needs text of at most 300 characters.</p>
+          }
+          @if (form.errors?.['correctOptionCount']) {
+            <p class="field-error" role="alert">
+              {{ form.controls.type.value === 'single' ? 'Select exactly one correct option.' : 'Select at least one correct option.' }}
+            </p>
+          }
+          @if (form.errors?.['duplicateOptions']) {
+            <p class="field-error" role="alert">Option text must be unique.</p>
+          }
+        </section>
+      }
+
+      @if (form.controls.type.value === 'truefalse') {
+        <section class="form-section" aria-labelledby="truefalse-heading">
+          <h2 id="truefalse-heading">Correct answer</h2>
+          <mat-radio-group formControlName="correctAnswer" aria-label="Select the correct true or false answer">
+            <mat-radio-button [value]="true">True</mat-radio-button>
+            <mat-radio-button [value]="false">False</mat-radio-button>
+          </mat-radio-group>
+          @if (form.errors?.['correctAnswerRequired']) {
+            <p class="field-error" role="alert">Choose True or False.</p>
+          }
+        </section>
+      }
+
+      @if (form.controls.type.value === 'text') {
+        <section class="form-section" aria-labelledby="accepted-answers-heading">
+          <div class="section-header">
+            <div>
+              <h2 id="accepted-answers-heading">Accepted answers</h2>
+              <p>Add between 1 and 10 accepted answers.</p>
+            </div>
+            <button
+              mat-stroked-button
+              type="button"
+              (click)="addAcceptedAnswer()"
+              [disabled]="acceptedAnswers.length >= 10"
+            >
+              Add answer
+            </button>
+          </div>
+
+          <div formArrayName="acceptedAnswers" class="accepted-answers">
+            @for (answer of acceptedAnswers.controls; track answer; let index = $index) {
+              <div class="answer-row">
+                <mat-form-field appearance="outline">
+                  <mat-label>Accepted answer {{ index + 1 }}</mat-label>
+                  <input matInput maxlength="100" [formControlName]="index" />
+                </mat-form-field>
+                <button
+                  mat-button
+                  type="button"
+                  (click)="removeAcceptedAnswer(index)"
+                  [disabled]="acceptedAnswers.length <= 1"
+                  [attr.aria-label]="'Remove accepted answer ' + (index + 1)"
+                >
+                  Remove
+                </button>
+              </div>
+            }
+          </div>
+          <mat-checkbox formControlName="caseSensitive">Answers are case-sensitive</mat-checkbox>
+
+          @if (form.errors?.['acceptedAnswerCount']) {
+            <p class="field-error" role="alert">Add between 1 and 10 accepted answers.</p>
+          }
+          @if (form.errors?.['acceptedAnswerInvalid']) {
+            <p class="field-error" role="alert">Each accepted answer must contain 1–100 characters.</p>
+          }
+          @if (form.errors?.['duplicateAcceptedAnswers']) {
+            <p class="field-error" role="alert">Accepted answers must be unique with the selected case setting.</p>
+          }
+        </section>
+      }
+
+      @if (serverConflict()) {
+        <section class="inline-error" role="alert">
+          <p>Another version is on the server. Your current edits remain visible until you choose to reload.</p>
+          <button mat-stroked-button type="button" (click)="reloadServerQuestion()" [disabled]="isReconciling()">
+            Reload server version
+          </button>
+        </section>
+      }
+
+      @if (mutationUncertain()) {
+        <section class="inline-warning" role="alert">
+          <p>Do not submit this mutation again until its server outcome is checked.</p>
+          @if (isEditing()) {
+            <button mat-stroked-button type="button" (click)="checkMutationOutcome()" [disabled]="isReconciling()">
+              Check save outcome
+            </button>
+          }
+        </section>
+      }
+
+      @if (canRetryMutation()) {
+        <button mat-stroked-button type="button" (click)="save()" [disabled]="isSaving()">
+          Retry save
+        </button>
+      }
+
+      <footer class="form-actions">
+        <button mat-button type="button" (click)="cancel()">Cancel</button>
+        <button
+          mat-flat-button
+          color="primary"
+          type="submit"
+          [disabled]="isSaving() || isReconciling() || subjectsLoading() || !subjects().length"
+        >
+          @if (isSaving()) {
+            Saving…
+          } @else {
+            {{ isEditing() ? 'Save changes' : 'Create question' }}
+          }
+        </button>
+      </footer>
+    </form>
+  }
+</main>

@@ -1,0 +1,84 @@
+@let currentQuestion = question();
+
+<article
+  class="question-renderer"
+  [attr.aria-labelledby]="'question-title-' + currentQuestion.id"
+>
+  <header class="question-header">
+    <h2 [id]="'question-title-' + currentQuestion.id">Question {{ currentQuestion.number }}</h2>
+    <p>{{ currentQuestion.marks }} marks</p>
+  </header>
+
+  <p class="question-text" [id]="'question-text-' + currentQuestion.id">
+    {{ currentQuestion.text }}
+  </p>
+  <p class="question-instructions" [id]="'question-instructions-' + currentQuestion.id">
+    {{ answerInstructions() }}
+  </p>
+
+  <div
+    class="answer-content"
+    [attr.aria-describedby]="'question-instructions-' + currentQuestion.id"
+  >
+    @switch (currentQuestion.type) {
+      @case ('single') {
+        <app-single-choice-question
+          [question]="currentQuestion"
+          [answer]="answer()"
+          [disabled]="disabled()"
+          [readOnly]="readOnly()"
+          (answerChange)="answerChange.emit($event)"
+        />
+      }
+      @case ('multiple') {
+        <app-multiple-choice-question
+          [question]="currentQuestion"
+          [answer]="answer()"
+          [disabled]="disabled()"
+          [readOnly]="readOnly()"
+          (answerChange)="answerChange.emit($event)"
+        />
+      }
+      @case ('truefalse') {
+        <app-true-false-question
+          [question]="currentQuestion"
+          [answer]="answer()"
+          [disabled]="disabled()"
+          [readOnly]="readOnly()"
+          (answerChange)="answerChange.emit($event)"
+        />
+      }
+      @case ('text') {
+        <app-short-text-question
+          [question]="currentQuestion"
+          [answer]="answer()"
+          [disabled]="disabled()"
+          [readOnly]="readOnly()"
+          (answerChange)="answerChange.emit($event)"
+        />
+      }
+      @default {
+        <p class="unsupported-question" role="status">
+          This question type is not supported.
+        </p>
+      }
+    }
+  </div>
+
+  @if (readOnly()) {
+    <p class="read-only-note">This answer is read-only.</p>
+  }
+
+  @if (!disabled() && !readOnly() && hasAnswerValue()) {
+    <div class="question-actions">
+      <button
+        mat-button
+        type="button"
+        [attr.aria-label]="'Clear answer for question ' + currentQuestion.number"
+        (click)="clearAnswer.emit()"
+      >
+        Clear answer
+      </button>
+    </div>
+  }
+</article>

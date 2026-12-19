@@ -1,46 +1,38 @@
 import { DOCUMENT } from '@angular/common';
 import {
   DestroyRef,
-  Injectable,
+  Service,
   inject,
   signal,
   computed
 } from '@angular/core';
 
-import { HttpErrorResponse } from '@angular/common/http';
-
 import {
-  Observable,
-  defer,
-  throwError,
-  tap,
-  finalize,
-  map,
   firstValueFrom,
   timeout,
-  TimeoutError
+  TimeoutError,
+  Subject,
+  takeUntil
 } from 'rxjs';
 
 import { AuthApiService } from './auth-api.service';
-import { AuthStorageService } from './auth-storage.service';
+import { ApiError } from '../models/api-error.model';
+import {
+  AUTH_SESSION_STORAGE_KEY,
+  AuthStorageService
+} from './auth-storage.service';
 
 import {
   AuthState,
   AuthUser,
   LoginRequest,
   StoredSession,
-  UserRole
-} from './auth.model';
+  UserRole,
+  SessionInvalidationReason,
+  SessionInvalidationEvent
+} from './models/auth.models';
 
-export type SessionExpirationReason =
-  | 'local-expiration'
-  | 'server-expiration'
-  | 'invalid-token'
-  | 'account-deactivated';
-  
-@Injectable({
-  providedIn: 'root'
-})
+@Service()
 export class AuthService {
   private readonly authApi = inject(AuthApiService);
   private readonly authStorage = inject(AuthStorageService);
@@ -51,21 +43,22 @@ export class AuthService {
   private readonly expirationRetryDelayMs = 60_000;
   private readonly maxTimeoutMs = 2_147_483_647;
 
-  // Authentication state
   private readonly _state = signal<AuthState>({
     status: 'initializing'
   });
 
   readonly state = this._state.asReadonly();
 
-  // Private session information
+  private readonly cancelAuthRequests$ =
+    new Subject<void>(); 
+
+  private activeLoginVersion: number | null = null;
+
   private session: StoredSession | null = null;
 
-  // Initialization coordination
   private initialized = false;
   private initializationPromise: Promise<void> | null = null;
 
-  // Protect against stale authentication responses
   private sessionVersion = 0;
   private expirationTimer: ReturnType<typeof setTimeout> | null = null;
   private expirationTimerVersion = 0;
@@ -75,25 +68,27 @@ export class AuthService {
     promise: Promise<void>;
   } | null = null;
 
-  // Login submission state
   private readonly _isLoggingIn = signal(false);
 
   readonly isLoggingIn = this._isLoggingIn.asReadonly();
-
-  // Persistence warning
+  
   private readonly _persistenceWarning =
     signal<string | null>(null);
 
   readonly persistenceWarning =
     this._persistenceWarning.asReadonly();
 
-  private readonly _expirationReason =
-    signal<SessionExpirationReason | null>(null);
+  private readonly _invalidationEvent =
+    signal<SessionInvalidationEvent | null>(null);
 
-  readonly expirationReason =
-    this._expirationReason.asReadonly();
+  readonly invalidationEvent =
+    this._invalidationEvent.asReadonly();
 
-  // Derived authentication state
+  readonly invalidationReason =
+    computed<SessionInvalidationReason | null>(
+      () => this.invalidationEvent()?.reason ?? null
+    );
+
   readonly currentUser = computed<AuthUser | null>(() => {
     const state = this.state();
 
@@ -120,6 +115,27 @@ export class AuthService {
     this.scheduleExpirationCheck();
   };
 
+  private readonly handleStorageChange = (
+    event: StorageEvent
+  ): void => {
+    if (
+      event.key !== AUTH_SESSION_STORAGE_KEY &&
+      event.key !== null
+    ) {
+      return;
+    }
+
+    if (event.newValue === null) {
+      this.invalidateSession(
+        'missing-authentication',
+        this.sessionVersion
+      );
+      return;
+    }
+
+    void this.startRestoration();
+  };
+
   constructor() {
     const browserWindow = this.document.defaultView;
 
@@ -128,22 +144,34 @@ export class AuthService {
       this.handleVisibilityChange
     );
     browserWindow?.addEventListener('focus', this.handleWindowFocus);
+    browserWindow?.addEventListener('storage', this.handleStorageChange);
 
     this.destroyRef.onDestroy(() => {
-      this.cancelExpirationTimer();
       this.sessionVersion++;
+      this.cancelExpirationTimer();
+
+      this.cancelAuthRequests$.next();
+      this.cancelAuthRequests$.complete();
+
       this.document.removeEventListener(
         'visibilitychange',
         this.handleVisibilityChange
       );
       browserWindow?.removeEventListener('focus', this.handleWindowFocus);
+      browserWindow?.removeEventListener(
+        'storage',
+        this.handleStorageChange
+      );
     });
   }
 
-  // Application startup initialization
   initialize(): Promise<void> {
     if (this.initializationPromise) {
       return this.initializationPromise;
+    }
+
+    if (this.expirationCheck) {
+      return this.expirationCheck.promise;
     }
 
     if (this.initialized || this.isAuthenticated()) {
@@ -157,7 +185,6 @@ export class AuthService {
     return this.startRestoration();
   }
 
-  // Explicit retry after temporary restoration failure
   retryInitialization(): Promise<void> {
     if (this.initializationPromise) {
       return this.initializationPromise;
@@ -177,6 +204,11 @@ export class AuthService {
     this.cancelExpirationTimer();
     const version = ++this.sessionVersion;
 
+    this.cancelAuthRequests$.next();
+    this.activeLoginVersion = null;
+    this._isLoggingIn.set(false);
+    this.session = null;
+
     this._state.set({ status: 'initializing' });
     this._persistenceWarning.set(null);
 
@@ -193,8 +225,10 @@ export class AuthService {
         });
       })
       .finally(() => {
-        this.initialized = true;
-        this.initializationPromise = null;
+        if (this.initializationPromise === operation) {
+          this.initialized = true;
+          this.initializationPromise = null;
+        }
       });
 
     this.initializationPromise = operation;
@@ -239,29 +273,28 @@ export class AuthService {
     try {
       const user = await firstValueFrom(
         this.authApi
-          .getCurrentUser(storedSession.accessToken)
+          .getCurrentUser()
           .pipe(
             timeout({
               first: this.restorationTimeoutMs
-            })
+            }),
+            takeUntil(this.cancelAuthRequests$)
           )
       );
 
-      // Ignore outdated responses.
       if (!this.isCurrentSession(storedSession, version)) {
         return;
       }
 
       if (!user.active) {
-        this.expireSession(
-          storedSession,
-          version,
-          'account-deactivated'
+        this.invalidateSession(
+          'account-deactivated',
+          version
         );
         return;
       }
 
-      this._expirationReason.set(null);
+      this._invalidationEvent.set(null);
       this._state.set({
         status: 'authenticated',
         user
@@ -273,16 +306,16 @@ export class AuthService {
         return;
       }
 
-      if (this.isRejectedSession(error)) {
-        this.expireSession(
-          storedSession,
-          version,
-          this.getSessionRejectionReason(error, storedSession)
+      const reason = this.getSessionRejectionReason(error);
+
+      if (reason !== null) {
+        this.invalidateSession(
+          reason,
+          version
         );
         return;
       }
 
-      // Preserve the session for an explicit retry.
       this._state.set({
         status: 'unavailable',
         message: this.getRestorationErrorMessage(error)
@@ -290,32 +323,29 @@ export class AuthService {
     }
   }
 
-  private isRejectedSession(error: unknown): boolean {
-    return (
-      error instanceof HttpErrorResponse &&
-      error.status === 401
-    );
-  }
-
   private getSessionRejectionReason(
-    error: unknown,
-    session: StoredSession
-  ): SessionExpirationReason {
-    if (error instanceof HttpErrorResponse) {
-      const code: unknown = error.error?.code;
-
-      if (code === 'TOKEN_EXPIRED') {
-        return 'server-expiration';
-      }
-
-      if (code === 'ACCOUNT_DEACTIVATED') {
-        return 'account-deactivated';
-      }
+    error: unknown
+  ): SessionInvalidationReason | null {
+    if (!(error instanceof ApiError) || error.status !== 401) {
+      return null;
     }
 
-    return Date.parse(session.expiresAt) <= Date.now()
+    switch (error.code) {
+      case 'TOKEN_EXPIRED':
+        return 'server-expiration';
+      case 'ACCOUNT_DEACTIVATED':
+        return 'account-deactivated';
+      case 'INVALID_TOKEN':
+        return 'invalid-token';
+      case 'UNAUTHENTICATED':
+        return 'missing-authentication';
+    }
+
+    const expiresAt = this.session?.expiresAt;
+
+    return expiresAt && Date.parse(expiresAt) <= Date.now()
       ? 'local-expiration'
-      : 'invalid-token';
+      : 'missing-authentication';
   }
 
   private isCurrentSession(
@@ -351,7 +381,7 @@ export class AuthService {
     const expiresAt = Date.parse(session.expiresAt);
 
     if (!Number.isFinite(expiresAt)) {
-      this.expireSession(session, version, 'invalid-token');
+      this.invalidateSession('invalid-token', version);
       return;
     }
 
@@ -370,18 +400,18 @@ export class AuthService {
     }, delayMs);
   }
 
-  private scheduleExpirationCheck(): void {
+  private scheduleExpirationCheck(): Promise<void> {
     const status = this.state().status;
 
     if (status !== 'authenticated' && status !== 'unavailable') {
-      return;
+      return Promise.resolve();
     }
 
     const session = this.session;
 
-    if (session) {
-      void this.checkSessionExpiration(session, this.sessionVersion);
-    }
+    return session
+      ? this.checkSessionExpiration(session, this.sessionVersion)
+      : Promise.resolve();
   }
 
   private checkSessionExpiration(
@@ -408,7 +438,7 @@ export class AuthService {
     const expiresAt = Date.parse(session.expiresAt);
 
     if (!Number.isFinite(expiresAt)) {
-      this.expireSession(session, version, 'invalid-token');
+      this.invalidateSession('invalid-token', version);
       return Promise.resolve();
     }
 
@@ -422,11 +452,12 @@ export class AuthService {
 
     const operation = firstValueFrom(
       this.authApi
-        .getCurrentUser(session.accessToken)
+        .getCurrentUser()
         .pipe(
           timeout({
             first: this.restorationTimeoutMs
-          })
+          }),
+          takeUntil(this.cancelAuthRequests$)
         )
     )
       .then(user => {
@@ -435,15 +466,14 @@ export class AuthService {
         }
 
         if (!user.active) {
-          this.expireSession(
-            session,
-            version,
-            'account-deactivated'
+          this.invalidateSession(
+            'account-deactivated',
+            version
           );
           return;
         }
 
-        this._expirationReason.set(null);
+        this._invalidationEvent.set(null);
         this._state.set({
           status: 'authenticated',
           user
@@ -455,11 +485,12 @@ export class AuthService {
           return;
         }
 
-        if (this.isRejectedSession(error)) {
-          this.expireSession(
-            session,
-            version,
-            this.getSessionRejectionReason(error, session)
+        const reason = this.getSessionRejectionReason(error);
+
+        if (reason !== null) {
+          this.invalidateSession(
+            reason,
+            version
           );
           return;
         }
@@ -488,29 +519,76 @@ export class AuthService {
     return operation;
   }
 
-  private expireSession(
-    session: StoredSession,
-    version: number,
-    reason: SessionExpirationReason
+  private invalidateSession(
+    reason: SessionInvalidationReason,
+    expectedVersion: number
   ): void {
-    if (!this.isCurrentSession(session, version)) {
+    if (expectedVersion !== this.sessionVersion) {
       return;
     }
 
-    this.cancelExpirationTimer();
+    if (
+      this.session === null &&
+      this.state().status === 'unauthenticated' &&
+      !this.isLoggingIn()
+    ) {
+      return;
+    }
+
     this.sessionVersion++;
+
+    this.cancelExpirationTimer();
+
+    this.cancelAuthRequests$.next();
+
+    this.activeLoginVersion = null;
+    this._isLoggingIn.set(false);
+
     this.session = null;
     this.initialized = true;
-    this._expirationReason.set(reason);
+    this.initializationPromise = null;
 
     const result = this.authStorage.removeSession();
+
     this._persistenceWarning.set(
-      result.success ? null : result.message
+      result.success
+        ? null
+        : `${result.message} The current session has ended, ` +
+          'but its stored authentication record could not be removed.'
     );
+
+    this._invalidationEvent.set({
+      reason,
+      storageCleared: result.success
+    });
 
     this._state.set({
       status: 'unauthenticated'
     });
+  }
+
+  logout(): void {
+    this.invalidateSession(
+      'manual-logout',
+      this.sessionVersion
+    );
+  }
+
+  getSessionVersion(): number {
+    return this.sessionVersion;
+  }
+
+  invalidateRejectedSession(
+    reason: Exclude<
+      SessionInvalidationReason,
+      'manual-logout' | 'local-expiration'
+    >,
+    expectedVersion: number
+  ): void {
+    this.invalidateSession(
+      reason,
+      expectedVersion
+    );
   }
 
   private getRestorationErrorMessage(error: unknown): string {
@@ -518,7 +596,7 @@ export class AuthService {
       return 'Session verification timed out. Please try again.';
     }
 
-    if (error instanceof HttpErrorResponse) {
+    if (error instanceof ApiError) {
       if (error.status === 0) {
         return 'Unable to connect to the server. Check your connection and try again.';
       }
@@ -531,88 +609,70 @@ export class AuthService {
     return 'Unable to verify your session. Please try again.';
   }
 
-  // Login coordination
-  login(credentials: LoginRequest): Observable<AuthUser> {
-    return defer(() => {
-      if (this._isLoggingIn()) {
-        return throwError(
-          () => new Error(
-            'A login request is already in progress.'
-          )
-        );
-      }
+  async login(credentials: LoginRequest): Promise<AuthUser> {
+    if (this._isLoggingIn()) {
+      throw new Error('A login request is already in progress.');
+    }
+    if (this.initializationPromise) {
+      throw new Error('Session verification is in progress.');
+    }
+    if (this.isAuthenticated()) {
+      throw new Error('A user is already authenticated.');
+    }
 
-      if (this.initializationPromise) {
-        return throwError(
-          () => new Error(
-            'Session verification is in progress.'
-          )
-        );
-      }
+    this._isLoggingIn.set(true);
+    this._persistenceWarning.set(null);
+    this.cancelExpirationTimer();
+    this.session = null;
 
-      if (this.isAuthenticated()) {
-        return throwError(
-          () => new Error(
-            'A user is already authenticated.'
-          )
-        );
-      }
+    const version = ++this.sessionVersion;
+    this.activeLoginVersion = version;
 
-      this._isLoggingIn.set(true);
-      this._persistenceWarning.set(null);
-
-      this.cancelExpirationTimer();
-      this.session = null;
-      const version = ++this.sessionVersion;
-
-      return defer(() => this.authApi.login(credentials)).pipe(
-        tap(response => {
-          if (version !== this.sessionVersion) {
-            throw new Error(
-              'This login request is no longer current.'
-            );
-          }
-
-          if (!Number.isFinite(Date.parse(response.expiresAt))) {
-            throw new Error(
-              'The server returned an invalid session expiration time.'
-            );
-          }
-
-          const session: StoredSession = {
-            accessToken: response.accessToken,
-            expiresAt: response.expiresAt
-          };
-
-          this.session = session;
-
-          const storageResult =
-            this.authStorage.writeSession(session);
-
-          if (!storageResult.success) {
-            this._persistenceWarning.set(
-              `${storageResult.message} ` +
-              'You are logged in, but your session may not survive a refresh.'
-            );
-          }
-
-          this.initialized = true;
-          this._expirationReason.set(null);
-
-          this._state.set({
-            status: 'authenticated',
-            user: response.user
-          });
-          this.scheduleExpirationTimer(session, version);
-        }),
-
-        map(response => response.user),
-
-        finalize(() => {
-          this._isLoggingIn.set(false);
-        })
+    try {
+      const response = await firstValueFrom(
+        this.authApi.login(credentials).pipe(
+          takeUntil(this.cancelAuthRequests$),
+        ),
       );
-    });
+
+      if (version !== this.sessionVersion) {
+        throw new Error('This login request is no longer current.');
+      }
+      if (!Number.isFinite(Date.parse(response.expiresAt))) {
+        throw new Error('The server returned an invalid session expiration time.');
+      }
+
+      const session: StoredSession = {
+        accessToken: response.accessToken,
+        expiresAt: response.expiresAt,
+      };
+      this.session = session;
+
+      const storageResult = this.authStorage.writeSession(session);
+      if (!storageResult.success) {
+        this._persistenceWarning.set(
+          `${storageResult.message} You are logged in, but your session may not survive a refresh.`,
+        );
+      }
+
+      this.initialized = true;
+      this._invalidationEvent.set(null);
+      this._state.set({
+        status: 'authenticated',
+        user: response.user,
+      });
+
+      await this.scheduleExpirationCheck();
+      if (!this.isAuthenticated()) {
+        throw new Error('The session could not be verified. Please sign in again.');
+      }
+      return response.user;
+    } finally {
+      if (this.activeLoginVersion === version) {
+        this.activeLoginVersion = null;
+        this._isLoggingIn.set(false);
+      }
+    }
   }
 
   getAccessToken(): string | null {

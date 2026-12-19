@@ -1,0 +1,250 @@
+<main class="question-bank">
+  <header class="page-header">
+    <div>
+      <p class="eyebrow">Teacher workspace</p>
+      <h1>Question bank</h1>
+      <p class="page-description">Search, filter and manage reusable exam questions.</p>
+    </div>
+    <a
+      mat-flat-button
+      color="primary"
+      routerLink="/teacher/question-bank/new"
+      [queryParams]="listQueryParams()"
+    >
+      Create question
+    </a>
+  </header>
+
+  <section class="filters" aria-label="Question filters">
+    <mat-form-field appearance="outline" class="search-filter">
+      <mat-label>Search questions</mat-label>
+      <input
+        matInput
+        [formControl]="searchControl"
+        autocomplete="off"
+        aria-label="Search question text and topic"
+      />
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Subject</mat-label>
+      <mat-select [formControl]="subjectControl">
+        <mat-option [value]="null">All subjects</mat-option>
+        @for (subject of subjects(); track subject.id) {
+          <mat-option [value]="subject.id">{{ subject.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Topic</mat-label>
+      <mat-select [formControl]="topicControl" [disabled]="topicOptions().length === 0">
+        <mat-option value="">All topics</mat-option>
+        @for (topic of topicOptions(); track topic) {
+          <mat-option [value]="topic">{{ topic }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Difficulty</mat-label>
+      <mat-select [formControl]="difficultyControl">
+        <mat-option [value]="null">All difficulties</mat-option>
+        @for (difficulty of difficulties; track difficulty) {
+          <mat-option [value]="difficulty">{{ difficulty | titlecase }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Question type</mat-label>
+      <mat-select [formControl]="typeControl">
+        <mat-option [value]="null">All types</mat-option>
+        @for (type of questionTypes; track type) {
+          <mat-option [value]="type">{{ typeLabel(type) }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Status</mat-label>
+      <mat-select [formControl]="statusControl">
+        @for (status of statuses; track status) {
+          <mat-option [value]="status">{{ status | titlecase }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+  </section>
+
+  @if (subjectsError()) {
+    <section class="inline-error" role="alert">
+      <p>Subjects could not be loaded: {{ subjectsError() }}</p>
+      <button mat-stroked-button type="button" (click)="retrySubjects()">Retry subjects</button>
+    </section>
+  }
+
+  @if (actionMessage()) {
+    <section class="inline-error action-feedback" role="status" aria-live="polite">
+      <p>{{ actionMessage() }}</p>
+      @if (actionUncertain()) {
+        <button mat-stroked-button type="button" (click)="checkUncertainAction()" [disabled]="activeAction() !== null">
+          Check status
+        </button>
+      }
+      @if (retryableAction()) {
+        <button mat-stroked-button type="button" (click)="retryUncertainAction()" [disabled]="activeAction() !== null">
+          Retry confirmed action
+        </button>
+      }
+    </section>
+  }
+
+  @if (isLoading()) {
+    <p class="loading-message" role="status" aria-live="polite">Loading questions…</p>
+  }
+
+  @if (errorMessage()) {
+    <section class="inline-error" role="alert">
+      <p>{{ errorMessage() }}</p>
+      <button mat-stroked-button type="button" (click)="retry()">Retry</button>
+    </section>
+  } @else if (!isLoading() && questions().length === 0) {
+    <section class="empty-state" aria-live="polite">
+      <h2>No questions found</h2>
+      <p>Try changing your search or filters, or create a new question.</p>
+    </section>
+  } @else {
+    <div class="table-scroll" [attr.aria-busy]="isLoading()">
+      <table
+        mat-table
+        matSort
+        [dataSource]="questions()"
+        [matSortActive]="query().sort"
+        [matSortDirection]="query().order"
+        (matSortChange)="onSort($event)"
+        aria-label="Question bank"
+      >
+        <ng-container matColumnDef="text">
+          <th mat-header-cell *matHeaderCellDef>Question</th>
+          <td mat-cell *matCellDef="let question">
+            <span class="question-text">{{ question.text }}</span>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="subject">
+          <th mat-header-cell *matHeaderCellDef>Subject</th>
+          <td mat-cell *matCellDef="let question">{{ question.subject }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="topic">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header="topic">Topic</th>
+          <td mat-cell *matCellDef="let question">{{ question.topic }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="difficulty">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header="difficulty">Difficulty</th>
+          <td mat-cell *matCellDef="let question">{{ question.difficulty | titlecase }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="type">
+          <th mat-header-cell *matHeaderCellDef>Type</th>
+          <td mat-cell *matCellDef="let question">{{ typeLabel(question.type) }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="marks">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header="marks">Marks</th>
+          <td mat-cell *matCellDef="let question">{{ question.marks }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="createdAt">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header="createdAt">Created</th>
+          <td mat-cell *matCellDef="let question">{{ question.createdAt | date: 'mediumDate' }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="updatedAt">
+          <th mat-header-cell *matHeaderCellDef mat-sort-header="updatedAt">Updated</th>
+          <td mat-cell *matCellDef="let question">{{ question.updatedAt | date: 'mediumDate' }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="status">
+          <th mat-header-cell *matHeaderCellDef>Status</th>
+          <td mat-cell *matCellDef="let question">
+            <span class="status" [class.status-archived]="question.status === 'archived'">
+              {{ question.status | titlecase }}
+            </span>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef><span class="visually-hidden">Actions</span></th>
+          <td mat-cell *matCellDef="let question">
+            <a
+              mat-button
+              [routerLink]="['/teacher/question-bank', question.id, 'edit']"
+              [queryParams]="editQueryParams()"
+              [attr.aria-label]="'Edit question: ' + question.text"
+            >
+              Edit
+            </a>
+            @if (question.status === 'active') {
+              <button
+                mat-button
+                type="button"
+                (click)="confirmQuestionAction('archive', question)"
+                [disabled]="activeAction() !== null || actionUncertain() !== null"
+              >
+                Archive
+              </button>
+            } @else {
+              <button
+                mat-button
+                type="button"
+                (click)="confirmQuestionAction('unarchive', question)"
+                [disabled]="activeAction() !== null || actionUncertain() !== null"
+              >
+                Restore
+              </button>
+            }
+            <button
+              mat-button
+              type="button"
+              (click)="confirmQuestionAction('delete', question)"
+              [disabled]="
+                question.usage.publishedExams > 0 ||
+                activeAction() !== null ||
+                actionUncertain() !== null
+              "
+              [attr.title]="
+                question.usage.publishedExams > 0
+                  ? 'Questions used in published exams cannot be deleted; archive instead.'
+                  : 'Delete question'
+              "
+            >
+              Delete
+            </button>
+            @if (activeAction()?.question.id === question.id) {
+              <span class="row-action-status" role="status">
+                {{ actionProgressLabel(activeAction()!.action) }}…
+              </span>
+            }
+          </td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+        <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+      </table>
+    </div>
+
+    @if (meta(); as pagination) {
+      <mat-paginator
+        [length]="pagination.total"
+        [pageIndex]="query().page - 1"
+        [pageSize]="query().limit"
+        [pageSizeOptions]="pageSizes"
+        [showFirstLastButtons]="true"
+        aria-label="Question bank pages"
+        (page)="onPage($event)"
+      />
+    }
+  }
+</main>

@@ -1,0 +1,235 @@
+<main class="attempt-page" aria-labelledby="attempt-page-title">
+  <header class="page-header">
+    <div>
+      <h1 id="attempt-page-title">Exam attempt</h1>
+      @if (attemptState.exam(); as exam) {
+        <p>{{ exam.title }}</p>
+      }
+    </div>
+    <a mat-button routerLink="/student/exams">Back to assigned exams</a>
+  </header>
+
+  @if (attemptState.isInitializing()) {
+    <div class="page-status" role="status" aria-live="polite">
+      <mat-spinner [diameter]="32" aria-label="Loading exam attempt" />
+      <p>Loading your exam attempt…</p>
+    </div>
+  } @else if (attemptState.initializationError(); as error) {
+    <section class="page-message page-error" role="alert" aria-labelledby="attempt-error-title">
+      <h2 id="attempt-error-title">Unable to open this attempt</h2>
+      <p>{{ error }}</p>
+      <button mat-flat-button type="button" (click)="retryInitialization()">Try again</button>
+    </section>
+  } @else if (
+    attemptState.status() === 'submitted' &&
+    !attemptState.hasConfirmedSubmission()
+  ) {
+    <section class="page-message" role="status" aria-live="polite">
+      <mat-spinner [diameter]="24" aria-label="Checking submission status" />
+      <p>{{ submission.message() ?? 'Checking the server before confirming submission…' }}</p>
+      @if (submission.canRetry()) {
+        <button mat-stroked-button type="button" (click)="retrySubmission()">
+          Retry status check
+        </button>
+      }
+    </section>
+  } @else if (attemptState.status() === 'submitted') {
+    <section class="page-message" role="status" aria-labelledby="attempt-finished-title">
+      <h2 id="attempt-finished-title">Attempt submitted</h2>
+      <p>This attempt has already been submitted and cannot be reopened.</p>
+      @if (submission.message(); as submissionMessage) {
+        <p>{{ submissionMessage }}</p>
+      }
+      @if (submission.navigationError(); as navigationError) {
+        <p class="save-error" role="alert">{{ navigationError }}</p>
+        <button mat-flat-button type="button" (click)="navigateToResult()">
+          Open result
+        </button>
+      }
+      @if (attemptState.hasPendingAnswerChanges()) {
+        <p class="save-error" role="alert">
+          Some local answer changes remain in recovery.
+        </p>
+      }
+    </section>
+  } @else if (attemptState.status() === 'in-progress') {
+    <section class="attempt-summary" aria-labelledby="attempt-summary-title">
+      <div class="attempt-summary-heading">
+        <h2 id="attempt-summary-title">Attempt status</h2>
+        <app-exam-timer
+          [remainingSeconds]="attemptState.remainingSeconds() ?? 0"
+          [expired]="attemptState.hasExpired()"
+        />
+      </div>
+
+      <dl class="attempt-details">
+        <div>
+          <dt>Started</dt>
+          <dd>{{ attemptState.startedAt() | date: 'medium' }}</dd>
+        </div>
+        <div>
+          <dt>Deadline</dt>
+          <dd>{{ attemptState.expiresAt() | date: 'medium' }}</dd>
+        </div>
+        <div>
+          <dt>Questions</dt>
+          <dd>{{ attemptState.totalQuestions() }}</dd>
+        </div>
+        <div>
+          <dt>Answered</dt>
+          <dd>{{ attemptState.answeredQuestionCount() }}</dd>
+        </div>
+        <div>
+          <dt>Unanswered</dt>
+          <dd>{{ attemptState.unansweredQuestionCount() }}</dd>
+        </div>
+        <div>
+          <dt>Marked for review</dt>
+          <dd>{{ attemptState.markedForReviewCount() }}</dd>
+        </div>
+      </dl>
+
+      <div class="completion-progress">
+        <p>
+          Answer completion: {{ attemptState.answeredQuestionCount() }} of
+          {{ attemptState.totalQuestions() }} questions
+          ({{ attemptState.answerCompletionPercentage() }}%)
+        </p>
+        <mat-progress-bar
+          mode="determinate"
+          [value]="attemptState.answerCompletionPercentage()"
+          aria-label="Answer completion"
+        />
+      </div>
+    </section>
+
+    @if (recovery.isChecking()) {
+      <section class="recovery-status" role="status" aria-live="polite">
+        Checking this browser's saved changes against the server. The exam timer continues.
+      </section>
+    }
+
+    @if (recovery.warning(); as recoveryWarning) {
+      <section class="recovery-status recovery-status--warning" role="alert">
+        <p>{{ recoveryWarning }}</p>
+        @if (recovery.status() === 'failed') {
+          <button mat-stroked-button type="button" (click)="retryRecoveryVerification()">
+            Retry recovery
+          </button>
+        }
+        @if (recovery.hasConflicts() && attemptState.canEditAnswers()) {
+          <button mat-stroked-button type="button" (click)="recovery.restoreConflictingChanges()">
+            Restore saved local changes
+          </button>
+        }
+      </section>
+    }
+
+    @if (recovery.restoredChanges() && attemptState.hasPendingAnswerChanges()) {
+      <p class="recovery-status" role="status">
+        Recovered changes are active on this page. The answer-saving status above indicates what
+        the server has confirmed.
+      </p>
+    }
+
+    @if (attemptState.hasExpired()) {
+      <section class="page-message page-expired" role="alert" aria-labelledby="attempt-expired-title">
+        <h2 id="attempt-expired-title">Time expired</h2>
+        <p>
+          Answer editing is disabled. The client will not send a submission request.
+          Your local answers and pending changes are preserved while the server finalizes the
+          attempt according to its deadline policy.
+        </p>
+      </section>
+    }
+
+    <div class="question-controls">
+      <app-question-navigator
+        [currentQuestionNumber]="attemptState.currentQuestion()?.number ?? 0"
+        [totalQuestions]="attemptState.totalQuestions()"
+        [canGoPrevious]="attemptState.canGoToPreviousQuestion()"
+        [canGoNext]="attemptState.canGoToNextQuestion()"
+        (previous)="attemptState.goToPreviousQuestion()"
+        (next)="attemptState.goToNextQuestion()"
+      />
+      <button
+        mat-stroked-button
+        type="button"
+        [attr.aria-pressed]="attemptState.currentQuestionIsMarkedForReview()"
+        [disabled]="
+          !attemptState.canEditAnswers() ||
+          recovery.isChecking() ||
+          attemptState.currentQuestion() === null
+        "
+        (click)="attemptState.toggleCurrentQuestionReview()"
+      >
+        {{
+          attemptState.currentQuestionIsMarkedForReview()
+            ? 'Remove review mark'
+            : 'Mark for review'
+        }}
+      </button>
+      @if (attemptState.currentQuestionIsMarkedForReview()) {
+        <p class="review-status" role="status">Current question is marked for review.</p>
+      }
+    </div>
+
+    @if (attemptState.currentQuestion(); as question) {
+      <app-question-renderer
+        [question]="question"
+        [answer]="answerFor(question)"
+        [disabled]="!attemptState.canEditAnswers() || recovery.isChecking()"
+        (answerChange)="updateAnswer($event)"
+        (clearAnswer)="clearCurrentAnswer()"
+      />
+    } @else {
+      <p class="page-message" role="status">No questions are available for this attempt.</p>
+    }
+
+    <app-question-palette
+      [items]="attemptState.questionProgress()"
+      (questionSelected)="attemptState.goToQuestion($event)"
+    />
+
+    <section class="submission-status" aria-label="Exam submission">
+      @if (submission.isBusy()) {
+        <div class="submission-progress" role="status" aria-live="polite">
+          <mat-spinner [diameter]="18" aria-label="Submitting exam" />
+          <span>
+            {{ submission.message() ?? 'Preparing your submission…' }}
+          </span>
+        </div>
+      } @else if (submission.message(); as submissionMessage) {
+        <p
+          [class.save-error]="submission.status() === 'failed'"
+          role="status"
+          aria-live="polite"
+        >
+          {{ submissionMessage }}
+        </p>
+      }
+
+      @if (submission.canRetry()) {
+        <button mat-stroked-button type="button" (click)="retrySubmission()">
+          @if (attemptState.hasExpired()) {
+            Retry submission check
+          } @else {
+            Retry submission
+          }
+        </button>
+      }
+
+      @if (attemptState.canEditAnswers()) {
+        <button
+          mat-flat-button
+          type="button"
+          [disabled]="submission.isBusy() || recovery.isChecking()"
+          (click)="submitAttempt()"
+        >
+          Submit exam
+        </button>
+      }
+    </section>
+
+  }
+</main>

@@ -2,3 +2,11 @@ mat-card {
   max-width: 400px;
   margin: var(--qa-space-xl) auto;
 }
+
+.global-loading-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 1000;
+  width: 100%;
+  pointer-events: none;
+}

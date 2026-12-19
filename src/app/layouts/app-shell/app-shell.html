@@ -1,0 +1,111 @@
+@if (authState().status === 'authenticated') {
+  <a class="skip-link" href="#main-content">
+    Skip to main content
+  </a>
+
+  <div class="app-shell">
+    <mat-toolbar class="app-toolbar">
+      @if (isHandset()) {
+        <button
+          mat-button
+          type="button"
+          class="mobile-menu-button"
+          aria-label="Toggle navigation menu"
+          aria-controls="app-navigation"
+          [attr.aria-expanded]="mobileNavigationOpen()"
+          (click)="toggleMobileNavigation()"
+        >
+          Menu
+        </button>
+      }
+
+      <a class="brand" routerLink="/">QuizArena</a>
+
+      <span class="toolbar-spacer"></span>
+
+      @if (currentUser()) {
+        <button
+          mat-button
+          type="button"
+          aria-label="Toggle dark theme"
+          [attr.aria-pressed]="isDarkTheme()"
+          (click)="toggleTheme()"
+        >
+          {{ themeButtonText() }}
+        </button>
+
+        <button
+          mat-button
+          type="button"
+          (click)="logout()"
+        >
+          Sign out
+        </button>
+      }
+    </mat-toolbar>
+
+    <mat-sidenav-container
+      class="app-sidenav-container"
+      [hasBackdrop]="isHandset()"
+    >
+      <mat-sidenav
+        id="app-navigation"
+        class="app-sidebar"
+        aria-label="Application navigation"
+        [mode]="sidenavMode()"
+        [opened]="sidenavOpened()"
+        [fixedInViewport]="isHandset()"
+        [fixedTopGap]="isHandset() ? 64 : 0"
+        (openedChange)="onSidenavOpenedChange($event)"
+      >
+        <div class="sidebar-content">
+          @if (currentUser(); as user) {
+            <section
+              class="sidebar-user"
+              aria-labelledby="sidebar-user-heading"
+            >
+              <span class="sidebar-role">{{ roleLabel() }}</span>
+              <h2 id="sidebar-user-heading">{{ user.name }}</h2>
+              <p>{{ user.email }}</p>
+            </section>
+          }
+
+          <nav class="role-navigation" aria-label="Role navigation">
+            @for (item of navigationItems(); track item.path) {
+              <a
+                mat-button
+                [routerLink]="item.path"
+                routerLinkActive="active"
+                ariaCurrentWhenActive="page"
+              >
+                {{ item.label }}
+              </a>
+            }
+          </nav>
+        </div>
+      </mat-sidenav>
+
+      <mat-sidenav-content>
+        <main class="app-content" id="main-content">
+          <router-outlet />
+        </main>
+      </mat-sidenav-content>
+    </mat-sidenav-container>
+  </div>
+} @else if (authState().status === 'initializing') {
+  <main class="session-status" role="status">
+    <h1>Verifying your session</h1>
+    <p>Please wait while we confirm your access.</p>
+  </main>
+} @else if (authState().status === 'unavailable') {
+  <main class="session-status" role="alert">
+    <h1>Session verification unavailable</h1>
+    <p>
+      Your session could not be verified. Your stored session has not
+      been discarded.
+    </p>
+    <button mat-flat-button type="button" (click)="retrySession()">
+      Retry
+    </button>
+  </main>
+}

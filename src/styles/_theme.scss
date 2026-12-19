@@ -1,0 +1,53 @@
+@use '@angular/material' as mat;
+
+html {
+  color-scheme: light;
+
+  @include mat.theme((
+    color: mat.$blue-palette,
+    typography: (
+      plain-family: (Arial, sans-serif),
+      brand-family: (Arial, sans-serif)
+    ),
+    density: 0
+  ));
+}
+
+html[data-theme='light'] {
+  color-scheme: light;
+}
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+.qa-notification-snackbar {
+  --mdc-snackbar-container-color: var(--qa-color-surface-raised);
+  --mdc-snackbar-supporting-text-color: var(--qa-color-text);
+  --mat-snack-bar-button-color: var(--qa-color-primary);
+
+  border-inline-start: 4px solid var(--qa-notification-accent);
+  overflow-wrap: anywhere;
+}
+
+.qa-notification-snackbar--success {
+  --qa-notification-accent: var(--qa-color-success);
+}
+
+.qa-notification-snackbar--error {
+  --qa-notification-accent: var(--qa-color-error);
+}
+
+.qa-notification-snackbar--warning {
+  --qa-notification-accent: var(--qa-color-warning);
+}
+
+.qa-notification-snackbar--info {
+  --qa-notification-accent: var(--qa-color-info);
+}
+
+@media (max-width: 600px) {
+  .qa-notification-snackbar {
+    max-width: calc(100vw - 24px);
+  }
+}

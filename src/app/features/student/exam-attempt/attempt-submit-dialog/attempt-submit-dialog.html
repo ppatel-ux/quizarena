@@ -1,0 +1,16 @@
+<h2 mat-dialog-title id="attempt-submit-title">Submit this exam?</h2>
+
+<mat-dialog-content>
+  <dl class="submission-counts">
+    <div><dt>Answered</dt><dd>{{ data.answeredCount }}</dd></div>
+    <div><dt>Unanswered</dt><dd>{{ data.unansweredCount }}</dd></div>
+    <div><dt>Marked for review</dt><dd>{{ data.reviewCount }}</dd></div>
+  </dl>
+
+  <p>Submission is final. You will not be able to change your answers afterward.</p>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="cancel()">Keep working</button>
+  <button mat-flat-button type="button" (click)="submit()">Submit exam</button>
+</mat-dialog-actions>

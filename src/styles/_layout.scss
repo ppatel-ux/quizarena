@@ -1,0 +1,19 @@
+html,
+body {
+  min-height: 100%;
+  max-width: 100%;
+}
+
+body {
+  margin: 0;
+  overflow-x: hidden;
+  background-color: var(--qa-color-background);
+  color: var(--qa-color-text);
+  font: var(--qa-font-body);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}

@@ -1,0 +1,225 @@
+<section class="assigned-exams-page" aria-labelledby="assigned-exams-title">
+  <header class="page-header">
+    <div>
+      <h1 id="assigned-exams-title">Assigned exams</h1>
+      <p>Exams published for your class. Times are shown in your local time zone.</p>
+    </div>
+
+    <button
+      mat-stroked-button
+      type="button"
+      aria-label="Refresh assigned exams"
+      [disabled]="isLoading()"
+      (click)="refresh()"
+    >
+      @if (isLoading()) {
+        <mat-spinner [diameter]="18" aria-label="Refreshing exams" />
+      } @else {
+        Refresh
+      }
+    </button>
+  </header>
+
+  @if (errorMessage(); as error) {
+    <div class="page-error" role="alert">
+      <p>{{ error }}</p>
+      <button mat-button type="button" [disabled]="isLoading()" (click)="refresh()">
+        Try again
+      </button>
+    </div>
+  }
+
+  @if (uncertainStartExam(); as uncertainExam) {
+    <div class="page-error" role="alert">
+      <p>
+        The start status for {{ uncertainExam.title }} could not be confirmed. Verify the attempt
+        before trying to start again.
+      </p>
+      <button
+        mat-stroked-button
+        type="button"
+        [disabled]="activeOperation() !== null"
+        (click)="checkStartStatus(uncertainExam)"
+      >
+        @if (activeOperation()?.examId === uncertainExam.id) {
+          <mat-spinner [diameter]="18" aria-label="Checking attempt status" />
+          {{ activeOperation()?.label }}
+        } @else {
+          Check attempt status
+        }
+      </button>
+    </div>
+  }
+
+  @if (isLoading() && !response()) {
+    <div class="page-status" role="status" aria-live="polite">
+      <mat-spinner [diameter]="32" aria-label="Loading assigned exams" />
+      <p>Loading your exams…</p>
+    </div>
+  } @else if (response(); as examResponse) {
+    @if (examResponse.data.length === 0) {
+      <div class="page-status empty-state" role="status">
+        <h2>No assigned exams yet</h2>
+        <p>Published exams assigned to your class will appear here.</p>
+      </div>
+    } @else {
+      <div class="exam-sections">
+        @for (section of examSections(); track section.id) {
+          <section class="exam-section" [attr.aria-labelledby]="'section-title-' + section.id">
+            <h2 [id]="'section-title-' + section.id">
+              {{ section.title }}
+            </h2>
+
+            <div class="exam-grid">
+              @for (exam of section.exams; track exam.id) {
+                <mat-card class="exam-card">
+                  <mat-card-content>
+                    <article [attr.aria-labelledby]="'exam-title-' + exam.id">
+                      <header class="exam-card-header">
+                        <h3 [id]="'exam-title-' + exam.id">
+                          {{ exam.title }}
+                        </h3>
+
+                        <span
+                          class="status-badge"
+                          [class.status-badge--available]="section.id === 'available'"
+                          [class.status-badge--completed]="section.id === 'completed'"
+                          [class.status-badge--closed]="
+                            section.id === 'closed' || section.id === 'expired'
+                          "
+                        >
+                          {{ section.statusLabel }}
+                        </span>
+                      </header>
+
+                      <dl class="exam-details">
+                        <div>
+                          <dt>Duration</dt>
+                          <dd>{{ exam.durationMinutes }} minutes</dd>
+                        </div>
+                        <div>
+                          <dt>Total marks</dt>
+                          <dd>{{ exam.totalMarks }}</dd>
+                        </div>
+                        <div>
+                          <dt>Opens</dt>
+                          <dd>{{ exam.opensAt | date: 'medium' }}</dd>
+                        </div>
+                        <div>
+                          <dt>Closes</dt>
+                          <dd>{{ exam.closesAt | date: 'medium' }}</dd>
+                        </div>
+                      </dl>
+
+                      @if (section.id === 'in-progress') {
+                        <p class="attempt-detail">
+                          Started {{ exam.attempt?.startedAt | date: 'medium' }}. Deadline
+                          {{ exam.attempt?.expiresAt | date: 'medium' }}.
+                        </p>
+                        <div class="exam-actions">
+                          <button
+                            mat-flat-button
+                            type="button"
+                            [disabled]="
+                              activeOperation() !== null || instructionsDialogOpen() || isLoading()
+                            "
+                            (click)="resumeAttempt(exam)"
+                          >
+                            @if (activeOperation()?.examId === exam.id) {
+                              <mat-spinner [diameter]="18" aria-label="Resuming attempt" />
+                              {{ activeOperation()?.label }}
+                            } @else {
+                              Resume exam
+                            }
+                          </button>
+                        </div>
+                      } @else if (section.id === 'expired') {
+                        <p class="state-detail">
+                          The server deadline has passed. This attempt cannot be resumed.
+                        </p>
+                        <div class="exam-actions">
+                          <button
+                            mat-button
+                            type="button"
+                            [disabled]="isLoading() || activeOperation() !== null"
+                            (click)="refresh()"
+                          >
+                            Refresh status
+                          </button>
+                        </div>
+                      } @else if (section.id === 'available') {
+                        <div class="exam-actions">
+                          @if (uncertainStartExamId() === exam.id) {
+                            <p role="status">
+                              Check the attempt status above before trying to start again.
+                            </p>
+                          } @else {
+                            <button
+                              mat-flat-button
+                              type="button"
+                              [disabled]="
+                                activeOperation() !== null ||
+                                instructionsDialogOpen() ||
+                                isLoading()
+                              "
+                              (click)="showInstructions(exam)"
+                            >
+                              @if (activeOperation()?.examId === exam.id) {
+                                <mat-spinner [diameter]="18" aria-label="Starting exam" />
+                                {{ activeOperation()?.label }}
+                              } @else {
+                                Start exam
+                              }
+                            </button>
+                          }
+                        </div>
+                      } @else if (section.id === 'upcoming') {
+                        <p class="state-detail">
+                          This exam is not available yet. It opens
+                          {{ exam.opensAt | date: 'medium' }}.
+                        </p>
+                      } @else if (section.id === 'completed') {
+                        <p class="attempt-detail">
+                          Submitted
+                          {{ exam.attempt?.submittedAt | date: 'medium' }}.
+                        </p>
+
+                        @if (exam.attempt?.result; as result) {
+                          <p class="result-summary">
+                            Score: {{ result.score }} / {{ result.totalMarks }} ({{
+                              result.percentage
+                            }}%)
+                            @if (result.status === 'pending-review') {
+                              · Pending review
+                            } @else if (result.passed) {
+                              · Passed
+                            } @else {
+                              · Not passed
+                            }
+                          </p>
+                          <div class="exam-actions">
+                            <button mat-flat-button type="button" disabled>View result</button>
+                            <p>Result viewing will be available in a future update.</p>
+                          </div>
+                        } @else {
+                          <p class="state-detail" role="status">
+                            The attempt is complete; its result is not available yet.
+                          </p>
+                        }
+                      } @else {
+                        <p class="state-detail">
+                          The exam window closed without a recorded attempt. It is not counted as
+                          completed.
+                        </p>
+                      }
+                    </article>
+                  </mat-card-content>
+                </mat-card>
+              }
+            </div>
+          </section>
+        }
+      </div>
+    }
+  }
+</section>

@@ -1,0 +1,221 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.assigned-exams-page {
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+  color: var(--qa-color-text);
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--qa-space-md);
+  margin-bottom: var(--qa-space-xl);
+}
+
+.page-header h1,
+.page-header p,
+.exam-section h2,
+.exam-card h3,
+.exam-card p {
+  margin-top: 0;
+}
+
+.page-header h1 {
+  margin-bottom: var(--qa-space-xs);
+  font: var(--qa-font-heading);
+}
+
+.page-header p,
+.attempt-detail,
+.state-detail {
+  color: var(--qa-color-text-secondary);
+}
+
+.page-header button {
+  flex: 0 0 auto;
+  min-height: 44px;
+}
+
+.page-status,
+.page-error {
+  display: grid;
+  justify-items: center;
+  gap: var(--qa-space-md);
+  padding: var(--qa-space-xl);
+  border: 1px solid var(--qa-color-border);
+  border-radius: var(--qa-radius-lg);
+  background: var(--qa-color-surface);
+  text-align: center;
+}
+
+.page-status p,
+.page-status h2,
+.page-error p {
+  margin: 0;
+}
+
+.page-error {
+  grid-template-columns: minmax(0, 1fr) auto;
+  justify-items: start;
+  margin-bottom: var(--qa-space-lg);
+  border-color: var(--qa-color-error);
+  background: var(--qa-color-error-container);
+  color: var(--qa-color-on-error-container);
+  text-align: left;
+}
+
+.page-error button {
+  min-height: 44px;
+}
+
+.exam-sections {
+  display: grid;
+  gap: var(--qa-space-xl);
+}
+
+.exam-section h2 {
+  margin-bottom: var(--qa-space-md);
+  font: var(--qa-font-title);
+}
+
+.exam-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  align-items: stretch;
+  gap: var(--qa-space-md);
+}
+
+.exam-card {
+  height: 100%;
+  min-width: 0;
+  border-color: var(--qa-color-border);
+  background: var(--qa-color-surface);
+  color: var(--qa-color-text);
+}
+
+.exam-card article {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.exam-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--qa-space-sm);
+  margin-bottom: var(--qa-space-md);
+}
+
+.exam-card h3 {
+  margin-bottom: 0;
+  overflow-wrap: anywhere;
+  font: var(--qa-font-title);
+}
+
+.status-badge {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border: 1px solid var(--qa-color-border);
+  border-radius: 999px;
+  background: var(--qa-color-surface-raised);
+  color: var(--qa-color-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.status-badge--available,
+.status-badge--completed {
+  border-color: transparent;
+  background: var(--qa-color-primary-container);
+  color: var(--qa-color-on-primary-container);
+}
+
+.status-badge--closed {
+  border-color: transparent;
+  background: var(--qa-color-error-container);
+  color: var(--qa-color-on-error-container);
+}
+
+.exam-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--qa-space-md);
+  margin: 0 0 var(--qa-space-md);
+}
+
+.exam-details div {
+  min-width: 0;
+}
+
+.exam-details dt {
+  margin-bottom: var(--qa-space-xs);
+  color: var(--qa-color-text-secondary);
+  font-size: 0.875rem;
+}
+
+.exam-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.attempt-detail,
+.state-detail,
+.result-summary {
+  margin-bottom: var(--qa-space-md);
+}
+
+.exam-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--qa-space-sm) var(--qa-space-md);
+  margin-top: auto;
+  padding-top: var(--qa-space-sm);
+}
+
+.exam-actions button {
+  min-height: 44px;
+}
+
+.exam-actions p {
+  margin-bottom: 0;
+  color: var(--qa-color-text-secondary);
+  font-size: 0.875rem;
+}
+
+:where(button):focus-visible {
+  outline: 3px solid var(--qa-color-primary);
+  outline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+  .page-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .page-header button {
+    align-self: flex-start;
+  }
+
+  .page-error {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .exam-card-header {
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 380px) {
+  .exam-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

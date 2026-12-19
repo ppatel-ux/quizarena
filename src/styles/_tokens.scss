@@ -1,0 +1,36 @@
+:root {
+  --qa-color-primary: var(--mat-sys-primary);
+  --qa-color-on-primary: var(--mat-sys-on-primary);
+  --qa-color-primary-container: var(--mat-sys-primary-container);
+  --qa-color-on-primary-container: var(--mat-sys-on-primary-container);
+  --qa-color-background: var(--mat-sys-surface);
+  --qa-color-surface: var(--mat-sys-surface-container);
+  --qa-color-surface-raised: var(--mat-sys-surface-container-high);
+  --qa-color-text: var(--mat-sys-on-surface);
+  --qa-color-text-secondary: var(--mat-sys-on-surface-variant);
+  --qa-color-border: var(--mat-sys-outline-variant);
+  --qa-color-error: var(--mat-sys-error);
+  --qa-color-on-error: var(--mat-sys-on-error);
+  --qa-color-error-container: var(--mat-sys-error-container);
+  --qa-color-on-error-container: var(--mat-sys-on-error-container);
+  --qa-color-warning: var(--mat-sys-tertiary);
+  --qa-color-warning-container: var(--mat-sys-tertiary-container);
+  --qa-color-on-warning-container: var(--mat-sys-on-tertiary-container);
+  --qa-color-success: var(--mat-sys-primary);
+  --qa-color-info: var(--mat-sys-primary);
+
+  --qa-space-xs: 4px;
+  --qa-space-sm: 8px;
+  --qa-space-md: 16px;
+  --qa-space-lg: 24px;
+  --qa-space-xl: 32px;
+  --qa-space-2xl: 48px;
+
+  --qa-font-body: var(--mat-sys-body-medium);
+  --qa-font-title: var(--mat-sys-title-large);
+  --qa-font-heading: var(--mat-sys-headline-medium);
+
+  --qa-radius-sm: 4px;
+  --qa-radius-md: 8px;
+  --qa-radius-lg: 12px;
+}
