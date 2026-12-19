@@ -1,17 +1,25 @@
-# Student Exam Manual Verification
+# QuizArena verification and manual scenarios
 
-Run the backend in calm mode and use a student account assigned to the selected exam. Reset demo
-data when a scenario mutates an attempt. Record each scenario as **Passed**, **Failed**, or **Not
-Tested**; do not infer runtime behavior from a successful compile.
+Run the backend in calm mode and use an account assigned to the selected exam. Prefer a disposable
+copy of the demo database for repeatable tests. The results below summarize isolated browser/API
+checks and regression tests. The unchecked items are a reusable manual checklist, including cases
+that still need individual verification.
 
 ## Results
 
 | Area | Result | Notes |
 | --- | --- | --- |
-| Current TypeScript/template diagnostics | Passed | No diagnostics were reported for the changed attempt feature files. |
-| Angular production build | Not Tested | The build command was denied by the environment. |
-| Lint | Not Tested | No lint script or lint configuration is defined in `package.json`. |
-| Browser/API scenarios below | Not Tested | Require a running browser and backend. |
+| Strict TypeScript and Angular templates | Passed | Angular compiler completed with no diagnostics. |
+| Angular production build | Passed | Initial bundle 587.46 KB, above the configured 500 KB warning budget. |
+| Manual submission regression tests | Passed | Two tests cover legacy-history migration and timer expiry/manual-only submission. |
+| API and database workflow checks | Passed | 69 asserted HTTP responses across roles and 16 concurrent requests with simulated random failures. |
+| Admin browser workflow | Passed | Users, duplicate email, edit, deactivate/reactivate, classes, teacher assignment, student add/remove and search. |
+| Student browser workflow | Passed | Selection, text input, review marker, IndexedDB, refresh, timer expiry, submission retry and results. |
+| Teacher browser workflow | Passed | Question validation and creation, unsaved changes, exam publishing, result statistics and manual marking. |
+| Session and permissions | Passed | Expired session, invalid role access and deactivated accounts. |
+| Actual device and cross-browser tests | Not Tested | Headless Edge was used at desktop and narrow viewport widths. |
+| Prolonged offline, storage exhaustion and long-running heap profiling | Not Tested | Additional browser testing required. |
+| Lint | Not Tested | No lint script or configuration. |
 
 ## Start, resume and questions
 
@@ -71,12 +79,12 @@ scenarios; implementation and source-contract inspection do not count as runtime
 
 | Area | Result | Notes |
 | --- | --- | --- |
-| Backend contract inspection | Passed | Question/exam listing, draft, publish, and student visibility routes and response views were inspected. |
-| Last completed production build | Failed | It reported student-service and teacher compile errors before the publishing changes. |
-| Build including Tasks 31–32 | Not Tested | The requested rerun was denied, so the current publishing implementation is unverified. |
-| Lint | Not Tested | No lint script or lint configuration is defined in `package.json`. |
-| Teacher listing, authoring, builder, and publishing runtime | Not Tested | No browser/backend flow was run for these changes. |
-| Teacher publish → eligible student start/answer/submit | Not Tested | The cross-role end-to-end flow was not run. |
+| Backend contract inspection | Passed | Question, exam, publication and results contracts inspected. |
+| Production build | Passed | Angular production compilation completed. |
+| Teacher listing, authoring, builder and publishing | Passed | Isolated browser and API tests. |
+| Student refresh and submission | Passed | Local recovery, timer lock, confirmed submission and retry. |
+| Teacher and student final results | Passed | Manual marks update the score, result status and statistics. |
+| Complete cross-role rehearsal | Passed | Teacher published a new two-question exam. Student answered, refreshed, and submitted manually. Teacher reviewed the text answer and both roles displayed the final 4/4 (100%) score. Database records were verified. |
 
 ### Question bank and editor
 

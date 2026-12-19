@@ -9,7 +9,7 @@ import { openDatabase } from '../src/core/db.js';
 import { hashPassword } from '../src/core/auth.js';
 import { restoreManualAttempts } from '../src/restore-manual-attempts.js';
 
-test('upgrading blank and answered attempts is reversible and runs once', t => {
+test('legacy auto-submitted attempts remain historical submissions and are archived once', t => {
   const db = temporaryDb(t, {
     exams: [{ id: 1, closesAt: new Date(Date.now() + 60000).toISOString() }],
     attempts: [
@@ -22,8 +22,9 @@ test('upgrading blank and answered attempts is reversible and runs once', t => {
   restoreManualAttempts(db);
   assert.equal(db.value('archivedAutoSubmissions').length, 2);
   const attempts = db.collection('attempts');
-  assert.equal(attempts.get(1), undefined);
-  assert.equal(attempts.get(2).status, 'in-progress');
+  assert.equal(attempts.get(1).status, 'submitted');
+  assert.deepEqual(attempts.get(1).answers, {});
+  assert.equal(attempts.get(2).status, 'submitted');
   assert.equal(attempts.get(2).answers[1].value, false);
   assert.equal(attempts.get(3).status, 'submitted');
 });

@@ -68,7 +68,7 @@ Students' answers are saved locally in IndexedDB while taking an exam. Submissio
 ### Not implemented or known limitations
 
 - Public registration, password recovery and email verification. Admin creates student and teacher accounts.
-- Production deployment, production authentication and a persistent database service. The supplied local API uses JSON storage, demo credentials and JavaScript-readable session storage.
+- Production deployment, production authentication and a persistent database service. The supplied local API uses JSON storage, demo credentials and JavaScript-readable localStorage.
 - Server-side enforcement of requiring a teacher before adding students to a class. The frontend enforces this requirement in its class and user screens.
 - Tamper-resistant timer enforcement for the final answer payload. The frontend locks answers at expiry, and the mock API accepts manual submission after expiry.
 - Guaranteed offline recovery, storage quota recovery and simultaneous editing of one attempt in multiple browser tabs. IndexedDB provides best-effort local recovery.
