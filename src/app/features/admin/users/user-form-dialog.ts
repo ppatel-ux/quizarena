@@ -8,6 +8,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { finalize } from 'rxjs';
 import { AuthUser, UserRole } from '../../../core/auth/models/auth.models';
 import { ApiError } from '../../../core/models/api-error.model';
+import { ClassesApiService } from '../classes/classes-api.service';
 import { UsersApiService } from './users-api.service';
 
 @Component({
@@ -31,6 +32,7 @@ import { UsersApiService } from './users-api.service';
   `,
 })
 export class UserFormDialog {
+  private readonly classesApi = inject(ClassesApiService);
   private readonly api = inject(UsersApiService);
   private readonly ref = inject(MatDialogRef<UserFormDialog, boolean>);
   private readonly destroyRef = inject(DestroyRef);
@@ -75,23 +77,16 @@ export class UserFormDialog {
     if (!this.user) this.loadClasses();
   }
 
-  loadClasses(page = 1) {
+  async loadClasses() {
     this.loadingClasses.set(true);
     this.classError.set(false);
-    this.api
-      .classes(page)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: ({ data, meta }) => {
-          this.classes.update((items) => (page === 1 ? data : [...items, ...data]));
-          if (page < meta.totalPages) this.loadClasses(page + 1);
-          else this.loadingClasses.set(false);
-        },
-        error: () => {
-          this.loadingClasses.set(false);
-          this.classError.set(true);
-        },
-      });
+    try {
+      this.classes.set(await this.classesApi.list());
+    } catch {
+      this.classError.set(true);
+    } finally {
+      this.loadingClasses.set(false);
+    }
   }
 
   save() {

@@ -22,6 +22,7 @@ export class UsersApiService {
   list(params: {
     q: string;
     role: string;
+    classId?: 'none';
     sort: string;
     order: string;
     page: number;
@@ -31,16 +32,6 @@ export class UsersApiService {
       params,
       context: this.context,
     });
-  }
-
-  classes(page: number) {
-    return this.http.get<{ data: Pick<AuthUser, 'id' | 'name'>[]; meta: PaginationMeta }>(
-      this.base + '/classes',
-      {
-        params: { page, limit: 100 },
-        context: this.context,
-      },
-    );
   }
 
   create(user: NewUser) {

@@ -1,0 +1,114 @@
+<section aria-labelledby="classes-title" [attr.aria-busy]="busy()">
+  <p>Admin workspace</p>
+  <h1 id="classes-title">Classes</h1>
+  @if (busy()) {
+    <mat-progress-bar mode="indeterminate" aria-label="Updating classes" />
+  }
+  <div [inert]="busy()">
+    <form [formGroup]="createForm" #form="ngForm" (ngSubmit)="create(form)">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Class name</mat-label>
+        <input matInput formControlName="name" autocomplete="off" required />
+        <mat-error>{{ name.getError('server') || 'Enter 2 to 40 characters.' }}</mat-error>
+      </mat-form-field>
+      <button mat-flat-button type="submit">Create class</button>
+    </form>
+
+    @if (error()) {
+      <div class="panel" role="alert">
+        {{ error() }} <button mat-button (click)="load()">Retry</button>
+      </div>
+    } @else if (selected(); as group) {
+      <div class="layout">
+        <nav class="panel" aria-label="All classes">
+          <h2>All classes ({{ classes().length }})</h2>
+          @for (item of classes(); track item.id) {
+            <button
+              type="button"
+              [attr.aria-current]="item.id === group.id ? 'true' : null"
+              (click)="load(item.id)"
+            >
+              <strong>{{ item.name }}</strong>
+              <span
+                >{{ item.studentCount }}
+                {{ item.studentCount === 1 ? 'student' : 'students' }}</span
+              >
+            </button>
+          }
+        </nav>
+        <article class="panel">
+          <h2>{{ group.name }}</h2>
+          <h3>Teachers</h3>
+          <div class="controls">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Assigned teachers</mat-label>
+              <mat-select multiple [formControl]="teacherIds">
+                @for (teacher of teachers(); track teacher.id) {
+                  <mat-option [value]="teacher.id"
+                    >{{ teacher.name }} ({{ teacher.email }})</mat-option
+                  >
+                }
+              </mat-select>
+            </mat-form-field>
+            <button
+              mat-stroked-button
+              [disabled]="teacherIds.pristine"
+              (click)="assignTeachers(group)"
+            >
+              Save teachers
+            </button>
+          </div>
+          @if (!teachers().length) {
+            <p>No teacher accounts are available.</p>
+          }
+          <h3>Students ({{ group.studentCount }})</h3>
+          <p>
+            Students can belong to one class. Remove them from their current class before adding
+            them here.
+          </p>
+          @if (available().length) {
+            <div class="controls">
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Unassigned student</mat-label>
+                <mat-select [formControl]="student">
+                  @for (person of available(); track person.id) {
+                    <mat-option [value]="person">{{ person.name }} ({{ person.email }})</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+              <button mat-flat-button [disabled]="!student.value" (click)="addStudent(group)">
+                Add student
+              </button>
+            </div>
+          } @else {
+            <p>No unassigned students are available.</p>
+          }
+          <ul>
+            @for (member of group.students; track member.id) {
+              <li>
+                <div>
+                  <strong>{{ member.name }}</strong>
+                  @if (!member.active) {
+                    (Inactive)
+                  }
+                  <p>{{ member.email }}</p>
+                </div>
+                <button
+                  mat-button
+                  (click)="removeStudent(group, member)"
+                  [attr.aria-label]="'Remove ' + member.name"
+                >
+                  Remove
+                </button>
+              </li>
+            } @empty {
+              <li>No students in this class yet.</li>
+            }
+          </ul>
+        </article>
+      </div>
+    } @else if (!busy()) {
+      <p class="panel">Create your first class to assign teachers and students.</p>
+    }
+  </div>
+</section>

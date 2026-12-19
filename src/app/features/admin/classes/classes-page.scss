@@ -1,0 +1,114 @@
+:host {
+  display: block;
+  max-width: 1200px;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+
+p,
+h1,
+h2,
+ul {
+  margin: 0;
+}
+p,
+nav span {
+  color: var(--qa-color-text-secondary);
+}
+h1 {
+  font: var(--qa-font-heading);
+  margin-bottom: 16px;
+}
+h2 {
+  font: var(--qa-font-title);
+}
+h3 {
+  margin: 24px 0 8px;
+}
+
+form,
+.controls,
+li,
+nav button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+form,
+.controls {
+  margin: 16px 0;
+}
+form {
+  max-width: 560px;
+}
+mat-form-field {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+button {
+  min-height: 44px;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 20px;
+}
+.panel {
+  border: 1px solid var(--qa-color-border);
+  border-radius: var(--qa-radius-lg);
+  padding: 20px;
+  background: var(--qa-color-surface);
+}
+nav {
+  max-height: 65vh;
+  overflow: auto;
+}
+nav button,
+li {
+  justify-content: space-between;
+}
+nav button {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  color: inherit;
+  margin-top: 8px;
+  padding: 12px;
+  border: 0;
+  border-radius: var(--qa-radius-md);
+}
+nav button:hover {
+  background: var(--qa-color-surface-raised);
+}
+nav button[aria-current] {
+  background: var(--qa-color-primary-container);
+  color: var(--qa-color-on-primary-container);
+}
+nav button[aria-current] span {
+  color: inherit;
+}
+ul {
+  padding: 0;
+}
+li {
+  padding: 12px 0;
+  border-top: 1px solid var(--qa-color-border);
+}
+
+@media (max-width: 800px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  nav {
+    max-height: 240px;
+  }
+  .panel {
+    padding: 16px;
+  }
+}
