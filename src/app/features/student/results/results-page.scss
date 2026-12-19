@@ -1,0 +1,118 @@
+:host {
+  display: block;
+  max-width: 1040px;
+  margin: auto;
+  color: var(--qa-color-text);
+  overflow-wrap: anywhere;
+}
+
+header,
+h2 {
+  margin: 24px 0 16px;
+}
+h1,
+p,
+dl,
+dd {
+  margin: 0;
+}
+h1 {
+  font: var(--qa-font-heading);
+}
+h2,
+dd {
+  font: var(--qa-font-title);
+}
+header p,
+dt {
+  color: var(--qa-color-text-secondary);
+  margin: 6px 0;
+}
+
+.summary,
+.message {
+  border: 1px solid var(--qa-color-border);
+  border-radius: var(--qa-radius-lg);
+  background: var(--qa-color-surface);
+  padding: 20px;
+}
+.message {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  margin-top: 20px;
+  text-align: center;
+}
+dl,
+.answers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 16px;
+}
+.pending,
+mat-panel-description {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.pending {
+  border-top: 1px solid var(--qa-color-border);
+  padding-top: 12px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+mat-panel-title {
+  flex: 1;
+}
+mat-panel-description {
+  flex: 2;
+  color: var(--qa-color-text);
+}
+mat-panel-description span {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.correct {
+  color: var(--qa-color-primary);
+}
+.wrong {
+  color: var(--qa-color-error);
+}
+.pending-review {
+  color: var(--qa-color-warning);
+}
+.answers {
+  margin-top: 16px;
+}
+.answers div {
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--qa-color-surface-raised);
+}
+.answers div:last-child {
+  background: var(--qa-color-primary-container);
+  color: var(--qa-color-on-primary-container);
+}
+h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+.answers p {
+  white-space: pre-wrap;
+  margin-top: 4px;
+}
+@media (max-width: 600px) {
+  mat-expansion-panel-header {
+    padding: 0 12px;
+    min-height: 80px;
+  }
+  mat-panel-description {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .answers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

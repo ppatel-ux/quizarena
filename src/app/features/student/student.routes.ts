@@ -28,8 +28,7 @@ export const STUDENT_ROUTES: Routes = [
   {
     path: 'results/:attemptId',
     title: 'Exam result | QuizArena',
-    data: { title: 'Student exam result' },
-    loadComponent: loadTemporaryPage,
+    loadComponent: () => import('./results/results-page').then((module) => module.ResultsPage),
   },
   {
     path: 'history',

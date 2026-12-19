@@ -198,8 +198,9 @@
                             }
                           </p>
                           <div class="exam-actions">
-                            <button mat-flat-button type="button" disabled>View result</button>
-                            <p>Result viewing will be available in a future update.</p>
+                            <a mat-flat-button [routerLink]="['/student/results', exam.attempt?.id]">
+                              View result
+                            </a>
                           </div>
                         } @else {
                           <p class="state-detail" role="status">

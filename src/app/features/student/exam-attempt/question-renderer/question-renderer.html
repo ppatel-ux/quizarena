@@ -6,14 +6,14 @@
 >
   <header class="question-header">
     <h2 [id]="'question-title-' + currentQuestion.id">Question {{ currentQuestion.number }}</h2>
-    <p>{{ currentQuestion.marks }} marks</p>
+    <p>{{ currentQuestion.marks }} {{ currentQuestion.marks === 1 ? 'mark' : 'marks' }}</p>
   </header>
 
   <p class="question-text" [id]="'question-text-' + currentQuestion.id">
     {{ currentQuestion.text }}
   </p>
   <p class="question-instructions" [id]="'question-instructions-' + currentQuestion.id">
-    {{ answerInstructions() }}
+    {{ readOnly() ? 'Your answer' : answerInstructions() }}
   </p>
 
   <div

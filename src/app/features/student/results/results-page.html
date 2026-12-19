@@ -1,0 +1,105 @@
+<a mat-button routerLink="/student/exams">Back to exams</a>
+@if (error()) {
+  <section class="message" role="alert">
+    <h1>Result unavailable</h1>
+    <p>{{ error() }}</p>
+    <button mat-stroked-button (click)="load()">Try again</button>
+  </section>
+} @else if (result(); as exam) {
+  @let pending = exam.resultStatus === 'pending-review';
+  <header>
+    <h1>{{ exam.examTitle }}</h1>
+    <p>Submitted {{ exam.submittedAt | date: 'medium' }}</p>
+  </header>
+
+  <section class="summary" aria-label="Exam result">
+    <dl>
+      <div>
+        <dt>Score</dt>
+        <dd>{{ exam.score }} / {{ exam.totalMarks }}</dd>
+      </div>
+      <div>
+        <dt>Percentage</dt>
+        <dd>{{ exam.percentage }}%</dd>
+      </div>
+      <div>
+        <dt>{{ pending ? 'Provisional result' : 'Final result' }}</dt>
+        <dd>{{ exam.passed ? 'Passed' : 'Failed' }}</dd>
+      </div>
+      <div>
+        <dt>Pass mark</dt>
+        <dd>{{ exam.passPercentage }}%</dd>
+      </div>
+      <div>
+        <dt>Time taken</dt>
+        <dd>{{ duration(exam.timeTakenSeconds) }}</dd>
+      </div>
+    </dl>
+    @if (pending) {
+      <div class="pending" role="status">
+        <p>
+          <strong>Pending review</strong> · {{ exam.pendingReviewCount }}
+          {{ exam.pendingReviewCount === 1 ? 'answer needs' : 'answers need' }} teacher review. Your
+          score may change.
+        </p>
+        <button mat-button (click)="load()">Refresh result</button>
+      </div>
+    }
+  </section>
+
+  <h2>Answer review</h2>
+  <mat-accordion multi>
+    @for (item of exam.questions; track item.questionId; let first = $first) {
+      <mat-expansion-panel [expanded]="first">
+        <mat-expansion-panel-header>
+          <mat-panel-title>Question {{ item.number }}</mat-panel-title>
+          <mat-panel-description>
+            <strong [class]="item.outcome">{{ outcomes[item.outcome] }}</strong>
+            <span>{{ item.marksAwarded }} / {{ item.marks }}</span>
+          </mat-panel-description>
+        </mat-expansion-panel-header>
+        <ng-template matExpansionPanelContent>
+          <app-question-renderer
+            [question]="question(item)"
+            [answer]="item.yourAnswer"
+            [readOnly]="true"
+          />
+          <div class="answers">
+            <div>
+              <h3>Your answer</h3>
+              @for (answer of answers(item, 'student'); track $index) {
+                <p>{{ answer }}</p>
+              } @empty {
+                <p>Unanswered</p>
+              }
+            </div>
+            <div>
+              <h3>
+                {{
+                  item.type === 'text'
+                    ? 'Accepted answers'
+                    : item.type === 'multiple'
+                      ? 'Correct answers'
+                      : 'Correct answer'
+                }}
+              </h3>
+              @for (answer of answers(item, 'correct'); track $index) {
+                <p>{{ answer }}</p>
+              }
+              @if (item.correctAnswer.caseSensitive) {
+                <small>Case sensitive</small>
+              }
+            </div>
+          </div>
+        </ng-template>
+      </mat-expansion-panel>
+    } @empty {
+      <p>No questions are available for review.</p>
+    }
+  </mat-accordion>
+} @else {
+  <div class="message" role="status">
+    <mat-spinner [diameter]="32" aria-label="Loading exam result" />
+    <p>Loading exam result…</p>
+  </div>
+}

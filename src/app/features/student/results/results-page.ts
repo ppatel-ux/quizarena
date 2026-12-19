@@ -1,0 +1,114 @@
+import { DatePipe } from '@angular/common';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import { MatExpansionModule } from '@angular/material/expansion';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
+import { ApiError } from '../../../core/models/api-error.model';
+import { AttemptQuestion } from '../exam-attempt/models/question.models';
+import { QuestionRenderer } from '../exam-attempt/question-renderer/question-renderer';
+import { StudentExamAttemptApiService } from '../exam-attempt/student-exam-attempt-api.service';
+import { ExamResult, ResultQuestion } from './result.model';
+
+@Component({
+  selector: 'app-results-page',
+  imports: [
+    DatePipe,
+    RouterLink,
+    MatButtonModule,
+    MatExpansionModule,
+    MatProgressSpinnerModule,
+    QuestionRenderer,
+  ],
+  templateUrl: './results-page.html',
+  styleUrl: './results-page.scss',
+})
+export class ResultsPage {
+  private readonly route = inject(ActivatedRoute);
+  private readonly api = inject(StudentExamAttemptApiService);
+  private readonly destroyRef = inject(DestroyRef);
+  private request?: Subscription;
+
+  readonly result = signal<ExamResult | null>(null);
+  readonly error = signal('');
+  readonly outcomes = {
+    correct: 'Correct',
+    wrong: 'Incorrect',
+    unanswered: 'Unanswered',
+    'pending-review': 'Pending review',
+    'manually-marked': 'Manually marked',
+  };
+
+  constructor() {
+    this.route.paramMap.pipe(takeUntilDestroyed()).subscribe(() => this.load());
+  }
+
+  load() {
+    this.request?.unsubscribe();
+    this.result.set(null);
+    this.error.set('');
+    const id = this.route.snapshot.paramMap.get('attemptId') ?? '';
+    const attemptId = Number(id);
+    if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(attemptId)) {
+      this.error.set('This result link is invalid.');
+      return;
+    }
+
+    this.request = this.api
+      .getResult(attemptId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (result) => {
+          if (result?.attemptId !== attemptId || !Array.isArray(result.questions)) {
+            this.error.set('The server returned an unexpected result.');
+            return;
+          }
+          this.result.set(result);
+        },
+        error: (error: ApiError) => {
+          if (error.status === 403 || error.status === 404) {
+            this.error.set('This result was not found or you do not have access to it.');
+          } else if (error.code === 'RESULT_NOT_AVAILABLE') {
+            this.error.set('Results are available after you submit the exam.');
+          } else {
+            this.error.set(error.message || 'Could not load the result.');
+          }
+        },
+      });
+  }
+
+  duration(seconds: number) {
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    return [hours, minutes, seconds % 60].map((value) => String(value).padStart(2, '0')).join(':');
+  }
+
+  // The attempt renderer expects id, while the result API uses questionId.
+  question(item: ResultQuestion): AttemptQuestion {
+    const { questionId: id, number, text, marks, type } = item;
+    if (type === 'single' || type === 'multiple') {
+      return { id, number, text, marks, type, options: item.options ?? [] };
+    }
+    return { id, number, text, marks, type };
+  }
+
+  answers(item: ResultQuestion, source: 'student' | 'correct'): string[] {
+    if (item.type === 'text') {
+      if (source === 'correct') return item.correctAnswer.acceptedAnswers ?? [];
+      const text = item.yourAnswer?.text;
+      return text?.trim() ? [text] : [];
+    }
+
+    const answer = source === 'student' ? item.yourAnswer : item.correctAnswer;
+    if (!answer) return [];
+    if (item.type === 'truefalse') {
+      if (answer.value == null) return [];
+      return [answer.value ? 'True' : 'False'];
+    }
+    return (item.options ?? [])
+      .filter((option) => answer.optionIds?.includes(option.id))
+      .map((option) => option.text);
+  }
+}

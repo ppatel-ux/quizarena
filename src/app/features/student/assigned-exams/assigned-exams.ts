@@ -5,7 +5,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import {
   firstValueFrom,
   interval,
@@ -65,7 +65,7 @@ const EXAM_SECTIONS: readonly {
 
 @Component({
   selector: 'app-assigned-exams',
-  imports: [DatePipe, MatButtonModule, MatCardModule, MatProgressSpinnerModule],
+  imports: [DatePipe, MatButtonModule, MatCardModule, MatProgressSpinnerModule, RouterLink],
   templateUrl: './assigned-exams.html',
   styleUrl: './assigned-exams.scss',
 })
