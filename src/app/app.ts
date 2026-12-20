@@ -9,7 +9,6 @@ import { RouterOutlet } from '@angular/router';
 
 import { AuthService } from './core/auth/auth.service';
 import { NotificationService } from './core/services/notification.service';
-import { ThemeService } from './core/theme/theme.service';
 
 @Component({
   selector: 'app-root',
@@ -24,7 +23,6 @@ export class App {
   private readonly dialogs = inject(Dialog);
   private readonly auth = inject(AuthService);
   private readonly notifications = inject(NotificationService);
-  private readonly themeService = inject(ThemeService);
 
   constructor() {
     effect(() => {
@@ -59,14 +57,6 @@ export class App {
           return;
         case 'manual-logout':
           return;
-      }
-    });
-
-    effect(() => {
-      const warning = this.themeService.persistenceWarning();
-
-      if (warning) {
-        this.notifications.warning(warning);
       }
     });
   }

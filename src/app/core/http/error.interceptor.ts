@@ -5,6 +5,7 @@ import {
 import { catchError, throwError } from 'rxjs';
 
 import { ApiError } from '../models/api-error.model';
+import { isRecord } from '../models/api-validation';
 
 export const errorInterceptor: HttpInterceptorFn = (request, next) => {
   return next(request).pipe(
@@ -19,13 +20,12 @@ export const errorInterceptor: HttpInterceptorFn = (request, next) => {
 };
 
 function normalizeError(error: HttpErrorResponse): ApiError {
-  const body = asRecord(error.error);
+  const response: unknown = error.error;
+  const body = isRecord(response) ? response : null;
   const code = getNonEmptyString(body?.['code']);
   const backendMessage = getNonEmptyString(body?.['message']);
   const fieldErrors = getFieldErrors(body?.['fieldErrors']);
-  const details = body && 'details' in body
-    ? body['details']
-    : undefined;
+  const details = body?.['details'];
   const message = backendMessage ?? getFallbackMessage(error.status);
 
   return new ApiError(
@@ -38,16 +38,6 @@ function normalizeError(error: HttpErrorResponse): ApiError {
   );
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value)
-  )
-    ? value as Record<string, unknown>
-    : null;
-}
-
 function getNonEmptyString(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0
     ? value
@@ -57,15 +47,13 @@ function getNonEmptyString(value: unknown): string | null {
 function getFieldErrors(
   value: unknown
 ): Readonly<Record<string, string>> | undefined {
-  const record = asRecord(value);
-
-  if (!record) {
+  if (!isRecord(value)) {
     return undefined;
   }
 
   const fieldErrors: Record<string, string> = {};
 
-  for (const [field, message] of Object.entries(record)) {
+  for (const [field, message] of Object.entries(value)) {
     if (typeof message === 'string') {
       fieldErrors[field] = message;
     }

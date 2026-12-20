@@ -25,7 +25,7 @@ import {
   getRoleDefaultRoute,
   getRolePathPrefix
 } from '../../core/routing/return-url';
-import { ThemeService } from '../../core/theme/theme.service';
+import { ThemeService } from '../../core/services/theme.service';
 import {
   ROLE_LABELS,
   ROLE_NAVIGATION
@@ -47,7 +47,7 @@ import {
 export class AppShell {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
-  private readonly breakpointObserver = inject(BreakpointObserver);
+  private readonly breakpointObserver = inject(BreakpointObserver); 
   private readonly themeService = inject(ThemeService);
 
   private readonly handsetQuery = '(max-width: 767px)';

@@ -66,7 +66,7 @@ The old `core/routing/temporary-route-page/` was a placeholder while features we
 | [src/main.ts](src/main.ts) | Calls bootstrapApplication(App, appConfig) |
 | [app.config.ts](src/app/app.config.ts) | Provides router, HttpClient, interceptors, API URL, theme and AuthService initialization |
 | [app.routes.ts](src/app/app.routes.ts) | Connects URL paths to lazy-loaded routes and components |
-| [app.ts](src/app/app.ts) | Root component. Closes dialogs on session invalidation and shows global session/theme notifications |
+| [app.ts](src/app/app.ts) | Root component. Closes dialogs on session invalidation and shows session notifications |
 | [app.html](src/app/app.html) | Displays the root router-outlet |
 | `app.scss`, `src/styles.scss` | Application-wide layout, Material theme and common style variables |
 | `src/environments/environment.ts`, `environment.development.ts` | Define API base URL |
@@ -218,7 +218,28 @@ flowchart TD
 | [error.interceptor.ts](src/app/core/http/error.interceptor.ts) | Converts HttpErrorResponse to a consistent ApiError for the caller |
 | `core/models/api-error.model.ts` | Status, code, message, kind, fieldErrors and details |
 | `core/services/notification.service.ts` | Central Material snackbars and short-window duplicate suppression |
-| `core/theme/theme.service.ts` | Reads and stores the global light/dark preference and applies document theme |
+| `core/services/theme.service.ts` | Reads saved light/dark preference or system setting, applies the data-theme attribute, and saves changes on toggle |
+
+### How the auth interceptor identifies a protected request
+
+isProtectedApiRequest() resolves the configured API address and request address with the browser's
+base URI. It compares the URL origins and checks that the request path is the API path or begins
+with the API path followed by a slash. It then excludes /auth/login and /health. A configured
+absolute API address works in the same way as the current relative /api address.
+
+For example, when the base document is http://localhost:4200/ and API_BASE_URL is /api, a request
+to /api/users belongs to the API. A request to /api-other/users or a different website does not.
+The URL parser handles relative addresses, origins, pathnames and query parameters. The token
+is attached only after this check and only when an access token is available.
+
+### The Angular DOCUMENT injection token
+
+DOCUMENT exposes the browser's HTML document through dependency injection. It provides
+baseURI for resolving relative URLs, documentElement for theme styling, visibility state
+and event listening, and defaultView for browser window APIs. In QuizArena it is used in
+auth.interceptor.ts, ThemeService, AuthService, the exam timer, IndexedDB recovery storage
+and the teacher/student leave-page protection. This keeps browser access explicit and makes
+the services testable using a substituted document.
 
 Each feature owns its loading indicators and error messages. API services use typed HttpClient requests directly. NotificationService displays explicit success or error messages requested by a page.
 
@@ -241,6 +262,18 @@ Responses pass back through the interceptors in reverse order. The error interce
 AppShell chooses the navigation items based on currentUser.role. Menu visibility guides the user. Guards and server permissions provide authorization independently.
 
 All application model files are in core/models. All dialog components are in core/dialogs. The feature tables below include both their local screen files and the central files used by those screens.
+
+### Theme switching
+
+ThemeService is in core/services/theme.service.ts. During startup, initialize() reads the system
+preference and uses a valid saved light/dark choice from localStorage if available. The key is
+quizarena:theme. The toolbar button calls toggleTheme(), which switches the isDark signal,
+updates the document data-theme attribute and saves the preference. Global SCSS in
+src/styles/_theme.scss applies the color scheme from that attribute. If storage cannot be
+accessed during startup, the system preference is used. If saving fails after a toggle, the
+current theme still changes and NotificationService displays a warning. Before Angular starts,
+CSS follows the system preference, so a different saved preference can briefly appear after
+the page finishes loading.
 
 A Material dialog is an overlay that can outlive its opening component. The shared page-dialog helper registers cleanup so it closes when that page is destroyed. This is used by admin, teacher and student pages.
 
@@ -650,7 +683,7 @@ computeResult() iterates over the snapshot and calculates total score/total mark
 | Student enters answer | Local state changes question colours/counts and triggers IndexedDB save |
 | Student confirms submission | Backend saves answers and result. Student result/history and teacher results/statistics become available |
 | Teacher saves manual marks | Backend recomputes result. Teacher reloads stats/table and student result can refresh |
-| Theme toggled | Entire app and dialogs use the selected colour scheme |
+| Theme toggled | ThemeService changes the document data-theme attribute. The global SCSS applies the chosen colour scheme. |
 
 ## 13. How to study the code
 
