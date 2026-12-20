@@ -161,7 +161,7 @@ export class AttemptRecoveryService {
       let response: StudentAttemptResponse | null;
       try {
         const latest = await firstValueFrom(
-          this.api.getAttempt(attemptId, { background: true }).pipe(takeUntilDestroyed(this.destroyRef)),
+          this.api.getAttempt(attemptId).pipe(takeUntilDestroyed(this.destroyRef)),
         );
         response = parseStudentAttemptResponse(latest);
       } catch {

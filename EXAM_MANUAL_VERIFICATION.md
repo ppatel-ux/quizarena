@@ -10,13 +10,14 @@ that still need individual verification.
 | Area | Result | Notes |
 | --- | --- | --- |
 | Strict TypeScript and Angular templates | Passed | Angular compiler completed with no diagnostics. |
-| Angular production build | Passed | Initial bundle 587.46 KB, above the configured 500 KB warning budget. |
+| Angular production build | Passed | Initial bundle 573.76 KB, above the configured 500 KB warning budget. |
 | Manual submission regression tests | Passed | Two tests cover legacy-history migration and timer expiry/manual-only submission. |
 | API and database workflow checks | Passed | 69 asserted HTTP responses across roles and 16 concurrent requests with simulated random failures. |
 | Admin browser workflow | Passed | Users, duplicate email, edit, deactivate/reactivate, classes, teacher assignment, student add/remove and search. |
 | Student browser workflow | Passed | Selection, text input, review marker, IndexedDB, refresh, timer expiry, submission retry and results. |
 | Teacher browser workflow | Passed | Question validation and creation, unsaved changes, exam publishing, result statistics and manual marking. |
 | Session and permissions | Passed | Expired session, invalid role access and deactivated accounts. |
+| HTTP interceptor checks | Passed | Token attachment for protected API calls, public/external request exclusion, error normalization, authentication rejection and stale-response protection. |
 | Actual device and cross-browser tests | Not Tested | Headless Edge was used at desktop and narrow viewport widths. |
 | Prolonged offline, storage exhaustion and long-running heap profiling | Not Tested | Additional browser testing required. |
 | Lint | Not Tested | No lint script or configuration. |

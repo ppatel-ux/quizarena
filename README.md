@@ -101,7 +101,7 @@ quizarena/
 +-- EXAM_MANUAL_VERIFICATION.md
 ```
 
-Feature routes are lazy-loaded. Pages own the UI, typed Reactive Forms handle input, feature API services handle HTTP, and Signals represent UI state. Exam attempt services are scoped to the page so their timer, recovery and submission state has the correct lifetime. Models and validation live in `core/models/`, and dialog components in `core/dialogs/`. Feature pages and API services remain in their role folders.
+Feature routes are lazy-loaded. Pages own the UI, typed Reactive Forms handle input, feature API services handle HTTP, and Signals represent UI state. Exam attempt services are scoped to the page so their timer, recovery and submission state has the correct lifetime. Models and validation live in `core/models/`, and dialog components in `core/dialogs/`. Feature pages and API services remain in their role folders. Two HTTP interceptors attach authentication and normalize API errors. Each page manages its loading indicators and error feedback.
 
 ## Verification
 

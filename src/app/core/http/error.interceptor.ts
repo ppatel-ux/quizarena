@@ -2,68 +2,18 @@ import {
   HttpErrorResponse,
   HttpInterceptorFn
 } from '@angular/common/http';
-import {
-  inject,
-  Injector
-} from '@angular/core';
 import { catchError, throwError } from 'rxjs';
 
-import { AuthService } from '../auth/auth.service';
 import { ApiError } from '../models/api-error.model';
-import { NotificationService } from '../services/notification.service';
-import { AUTH_REQUEST_CONTEXT } from './auth.interceptor';
-import { SKIP_GLOBAL_NOTIFICATIONS } from './notification-context.token';
 
 export const errorInterceptor: HttpInterceptorFn = (request, next) => {
-  const injector = inject(Injector);
-
   return next(request).pipe(
     catchError((error: unknown) => {
       if (!(error instanceof HttpErrorResponse)) {
         return throwError(() => error);
       }
 
-      const apiError = normalizeError(error);
-      const invalidationReason =
-        getInvalidationReason(apiError.code);
-      const authContext =
-        request.context.get(AUTH_REQUEST_CONTEXT);
-      const shouldNotify =
-        !request.context.get(SKIP_GLOBAL_NOTIFICATIONS);
-
-      if (
-        invalidationReason &&
-        authContext
-      ) {
-        const auth = injector.get(AuthService);
-
-        if (auth.getSessionVersion() === authContext.sessionVersion) {
-          auth.invalidateRejectedSession(
-            invalidationReason,
-            authContext.sessionVersion
-          );
-        }
-      }
-
-      if (
-        shouldNotify &&
-        !invalidationReason &&
-        (apiError.kind === 'network' || apiError.status >= 500)
-      ) {
-        const notifications = injector.get(NotificationService);
-
-        if (apiError.kind === 'network') {
-          notifications.error(
-            'Unable to reach QuizArena. Check your connection and try again.'
-          );
-        } else {
-          notifications.error(
-            'The server is temporarily unavailable. Please try again.'
-          );
-        }
-      }
-
-      return throwError(() => apiError);
+      return throwError(() => normalizeError(error));
     })
   );
 };
@@ -136,26 +86,4 @@ function getFallbackMessage(status: number): string {
   }
 
   return `The request failed with status ${status}.`;
-}
-
-function getInvalidationReason(
-  code: string | null
-):
-  | 'server-expiration'
-  | 'invalid-token'
-  | 'missing-authentication'
-  | 'account-deactivated'
-  | null {
-  switch (code) {
-    case 'TOKEN_EXPIRED':
-      return 'server-expiration';
-    case 'INVALID_TOKEN':
-      return 'invalid-token';
-    case 'UNAUTHENTICATED':
-      return 'missing-authentication';
-    case 'ACCOUNT_DEACTIVATED':
-      return 'account-deactivated';
-    default:
-      return null;
-  }
 }

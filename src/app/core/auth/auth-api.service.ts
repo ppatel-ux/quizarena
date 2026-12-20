@@ -1,12 +1,8 @@
 import { Service, inject } from '@angular/core';
-import {
-  HttpClient,
-  HttpContext
-} from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
 import { API_BASE_URL } from '../http/api-base-url.token';
-import { SKIP_GLOBAL_NOTIFICATIONS } from '../http/notification-context.token';
 
 import {
   AuthUser,
@@ -22,25 +18,13 @@ export class AuthApiService {
   login(credentials: LoginRequest): Observable<LoginResponse> {
     return this.http.post<LoginResponse>(
       `${this.baseUrl}/auth/login`,
-      credentials,
-      {
-        context: new HttpContext().set(
-          SKIP_GLOBAL_NOTIFICATIONS,
-          true
-        )
-      }
+      credentials
     );
   }
 
   getCurrentUser(): Observable<AuthUser> {
     return this.http.get<AuthUser>(
-      `${this.baseUrl}/auth/me`,
-      {
-        context: new HttpContext().set(
-          SKIP_GLOBAL_NOTIFICATIONS,
-          true
-        )
-      }
+      `${this.baseUrl}/auth/me`
     );
   }
 }

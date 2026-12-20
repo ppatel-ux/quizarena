@@ -1,20 +1,11 @@
 import { DOCUMENT } from '@angular/common';
-import {
-  HttpContext,
-  HttpContextToken,
-  HttpInterceptorFn
-} from '@angular/common/http';
+import { HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
+import { catchError, throwError } from 'rxjs';
 
+import { getAuthRejectionReason } from '../auth/auth-error';
 import { AuthService } from '../auth/auth.service';
 import { API_BASE_URL } from './api-base-url.token';
-
-interface AuthRequestContext {
-  readonly sessionVersion: number;
-}
-
-export const AUTH_REQUEST_CONTEXT =
-  new HttpContextToken<AuthRequestContext | null>(() => null);
 
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const apiBaseUrl = inject(API_BASE_URL);
@@ -36,17 +27,24 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
     return next(request);
   }
 
-  const context = copyRequestContext(request.context);
-  context.set(AUTH_REQUEST_CONTEXT, {
-    sessionVersion: auth.getSessionVersion()
-  });
+  // Remember the version that issued this request in case the user signs in again.
+  const sessionVersion = auth.getSessionVersion();
 
   return next(request.clone({
     setHeaders: {
       Authorization: `Bearer ${accessToken}`
-    },
-    context
-  }));
+    }
+  })).pipe(
+    catchError((error: unknown) => {
+      const reason = getAuthRejectionReason(error);
+
+      if (reason) {
+        auth.invalidateRejectedSession(reason, sessionVersion);
+      }
+
+      return throwError(() => error);
+    })
+  );
 };
 
 function getApiEndpointPath(
@@ -94,14 +92,4 @@ function isPublicEndpoint(endpoint: string): boolean {
       segments[1] === 'login'
     )
   );
-}
-
-function copyRequestContext(context: HttpContext): HttpContext {
-  const copy = new HttpContext();
-
-  for (const token of context.keys()) {
-    copy.set(token, context.get(token));
-  }
-
-  return copy;
 }

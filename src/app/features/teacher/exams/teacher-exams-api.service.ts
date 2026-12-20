@@ -1,10 +1,9 @@
 import { ClassListResponse, parseClassList } from '../../../core/models/class.model';
-import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { map, Observable } from 'rxjs';
 
 import { API_BASE_URL } from '../../../core/http/api-base-url.token';
-import { SKIP_GLOBAL_NOTIFICATIONS } from '../../../core/http/notification-context.token';
 import type { ExamResult } from '../../../core/models/result.model';
 import type { ExamAttemptsPage, ExamStats } from '../../../core/models/exam-results.model';
 import {
@@ -20,7 +19,6 @@ import {
 export class TeacherExamsApiService {
   private readonly http = inject(HttpClient);
   private readonly apiBaseUrl = inject(API_BASE_URL).replace(/\/+$/, '');
-  private readonly context = new HttpContext().set(SKIP_GLOBAL_NOTIFICATIONS, true);
 
   getExams(query: TeacherExamListQuery): Observable<TeacherExamListResponse> {
     let params = new HttpParams()
@@ -40,7 +38,7 @@ export class TeacherExamsApiService {
     }
 
     return this.http
-      .get<unknown>(`${this.apiBaseUrl}/exams`, { params, context: this.context })
+      .get<unknown>(`${this.apiBaseUrl}/exams`, { params })
       .pipe(
         map((response) => {
           const parsed = parseTeacherExamList(response);
@@ -55,7 +53,7 @@ export class TeacherExamsApiService {
   getClasses(): Observable<ClassListResponse> {
     const params = new HttpParams().set('page', 1).set('limit', 100).set('sort', 'name').set('order', 'asc');
     return this.http
-      .get<unknown>(`${this.apiBaseUrl}/classes`, { params, context: this.context })
+      .get<unknown>(`${this.apiBaseUrl}/classes`, { params })
       .pipe(
         map((response) => {
           const parsed = parseClassList(response);
@@ -71,26 +69,22 @@ export class TeacherExamsApiService {
     return this.http.patch<ExamResult>(
       `${this.apiBaseUrl}/attempts/${attemptId}/answers/${questionId}/marks`,
       { marksAwarded },
-      { context: this.context },
     );
   }
 
   getStats(examId: number) {
-    return this.http.get<ExamStats>(`${this.apiBaseUrl}/exams/${examId}/stats`, {
-      context: this.context,
-    });
+    return this.http.get<ExamStats>(`${this.apiBaseUrl}/exams/${examId}/stats`);
   }
 
   getAttempts(examId: number, params: Record<string, string | number>) {
     return this.http.get<ExamAttemptsPage>(`${this.apiBaseUrl}/exams/${examId}/attempts`, {
       params,
-      context: this.context,
     });
   }
 
   getExam(examId: number): Observable<TeacherExamDetail> {
     return this.http
-      .get<unknown>(`${this.apiBaseUrl}/exams/${examId}`, { context: this.context })
+      .get<unknown>(`${this.apiBaseUrl}/exams/${examId}`)
       .pipe(
         map((response) => {
           const exam = parseTeacherExamDetail(response);
@@ -104,13 +98,13 @@ export class TeacherExamsApiService {
 
   createExam(request: TeacherExamMutation): Observable<TeacherExamDetail> {
     return this.http
-      .post<unknown>(`${this.apiBaseUrl}/exams`, request, { context: this.context })
+      .post<unknown>(`${this.apiBaseUrl}/exams`, request)
       .pipe(map((response) => this.parseExamMutationResponse(response)));
   }
 
   updateExam(examId: number, request: TeacherExamMutation): Observable<TeacherExamDetail> {
     return this.http
-      .put<unknown>(`${this.apiBaseUrl}/exams/${examId}`, request, { context: this.context })
+      .put<unknown>(`${this.apiBaseUrl}/exams/${examId}`, request)
       .pipe(
         map((response) => {
           const exam = this.parseExamMutationResponse(response);
@@ -124,9 +118,7 @@ export class TeacherExamsApiService {
 
   publishExam(examId: number): Observable<TeacherExamDetail> {
     return this.http
-      .post<unknown>(`${this.apiBaseUrl}/exams/${examId}/publish`, null, {
-        context: this.context,
-      })
+      .post<unknown>(`${this.apiBaseUrl}/exams/${examId}/publish`, null)
       .pipe(
         map((response) => {
           const exam = this.parseExamMutationResponse(response);

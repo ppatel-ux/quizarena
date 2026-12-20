@@ -237,7 +237,7 @@ export class AttemptSubmissionService {
   // Only read the status here. Another POST always requires confirmation.
   private async checkSubmission(attemptId: number, generation: number): Promise<void> {
     const result = await firstValueFrom(
-      this.api.getAttempt(attemptId, { background: true }).pipe(
+      this.api.getAttempt(attemptId).pipe(
         timeout({ first: SUBMISSION_REQUEST_TIMEOUT_MS }),
         catchError(() => of(null)),
         takeUntilDestroyed(this.destroyRef),

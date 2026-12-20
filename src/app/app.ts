@@ -4,11 +4,9 @@ import {
   effect,
   inject
 } from '@angular/core';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSnackBarModule } from '@angular/material/snack-bar';
 import { RouterOutlet } from '@angular/router';
 
-import { LoadingService } from './core/services/loading.service';
 import { AuthService } from './core/auth/auth.service';
 import { NotificationService } from './core/services/notification.service';
 import { ThemeService } from './core/theme/theme.service';
@@ -17,7 +15,6 @@ import { ThemeService } from './core/theme/theme.service';
   selector: 'app-root',
   imports: [
     RouterOutlet,
-    MatProgressBarModule,
     MatSnackBarModule
   ],
   templateUrl: './app.html',
@@ -28,9 +25,6 @@ export class App {
   private readonly auth = inject(AuthService);
   private readonly notifications = inject(NotificationService);
   private readonly themeService = inject(ThemeService);
-
-  protected readonly isLoading =
-    inject(LoadingService).isLoading;
 
   constructor() {
     effect(() => {

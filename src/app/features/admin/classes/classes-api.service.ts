@@ -1,11 +1,10 @@
-import { HttpClient, HttpContext } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { DestroyRef, inject, Service } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom, map, Observable, of, retry, throwError } from 'rxjs';
 import { ApiError } from '../../../core/models/api-error.model';
 import { AuthUser } from '../../../core/models/auth.models';
 import { API_BASE_URL } from '../../../core/http/api-base-url.token';
-import { SKIP_GLOBAL_NOTIFICATIONS } from '../../../core/http/notification-context.token';
 import {
   ClassDetail,
   ClassSummary,
@@ -19,13 +18,11 @@ export class ClassesApiService {
   private readonly http = inject(HttpClient);
   private readonly users = inject(UsersApiService);
   private readonly url = inject(API_BASE_URL) + '/classes';
-  private readonly context = new HttpContext().set(SKIP_GLOBAL_NOTIFICATIONS, true);
 
   list(destroyRef: DestroyRef): Promise<ClassSummary[]> {
     return this.loadPages(destroyRef, (page) =>
       this.http.get<unknown>(this.url, {
         params: { page, limit: 100 },
-        context: this.context,
       }).pipe(
         map((response) => {
           const parsed = parseClassList(response);
@@ -67,7 +64,7 @@ export class ClassesApiService {
   }
 
   get(id: number) {
-    return this.http.get<ClassDetail>(this.url + '/' + id, { context: this.context }).pipe(this.retryRead());
+    return this.http.get<ClassDetail>(this.url + '/' + id).pipe(this.retryRead());
   }
 
   // Retry a temporary failure on the individual read, never a mutation.
@@ -81,14 +78,13 @@ export class ClassesApiService {
   }
 
   create(name: string) {
-    return this.http.post<ClassDetail>(this.url, { name }, { context: this.context });
+    return this.http.post<ClassDetail>(this.url, { name });
   }
 
   assignTeachers(id: number, teacherIds: number[]) {
     return this.http.patch<ClassDetail>(
       this.url + '/' + id,
       { teacherIds },
-      { context: this.context },
     );
   }
 
@@ -96,13 +92,10 @@ export class ClassesApiService {
     return this.http.post<ClassDetail>(
       this.url + '/' + id + '/students',
       { studentId },
-      { context: this.context },
     );
   }
 
   removeStudent(id: number, studentId: number) {
-    return this.http.delete<ClassDetail>(this.url + '/' + id + '/students/' + studentId, {
-      context: this.context,
-    });
+    return this.http.delete<ClassDetail>(this.url + '/' + id + '/students/' + studentId);
   }
 }

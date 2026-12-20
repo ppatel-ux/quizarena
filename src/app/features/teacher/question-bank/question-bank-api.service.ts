@@ -1,9 +1,8 @@
-import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { map, Observable, of, shareReplay, tap } from 'rxjs';
 
 import { API_BASE_URL } from '../../../core/http/api-base-url.token';
-import { SKIP_GLOBAL_NOTIFICATIONS } from '../../../core/http/notification-context.token';
 import {
   QuestionListQuery,
   QuestionListResponse,
@@ -19,7 +18,6 @@ import {
 export class QuestionBankApiService {
   private readonly http = inject(HttpClient);
   private readonly apiBaseUrl = inject(API_BASE_URL);
-  private readonly context = new HttpContext().set(SKIP_GLOBAL_NOTIFICATIONS, true);
 
   private subjects: readonly QuestionSubject[] | null = null;
   private readonly subjects$ = this.loadSubjects().pipe(
@@ -33,7 +31,7 @@ export class QuestionBankApiService {
 
   private loadSubjects() {
     return this.http
-      .get<unknown>(`${this.apiBaseUrl}/subjects`, { context: this.context })
+      .get<unknown>(`${this.apiBaseUrl}/subjects`)
       .pipe(
         map((response) => {
           const subjects = parseQuestionSubjects(response);
@@ -71,7 +69,6 @@ export class QuestionBankApiService {
     return this.http
       .get<unknown>(`${this.apiBaseUrl}/questions`, {
         params,
-        context: this.context,
       })
       .pipe(
         map((response) => {
@@ -86,7 +83,7 @@ export class QuestionBankApiService {
 
   getQuestion(questionId: number): Observable<TeacherQuestion> {
     return this.http
-      .get<unknown>(`${this.apiBaseUrl}/questions/${questionId}`, { context: this.context })
+      .get<unknown>(`${this.apiBaseUrl}/questions/${questionId}`)
       .pipe(
         map((response) => {
           const question = parseTeacherQuestion(response);
@@ -100,15 +97,13 @@ export class QuestionBankApiService {
 
   createQuestion(request: QuestionMutation): Observable<TeacherQuestion> {
     return this.http
-      .post<unknown>(`${this.apiBaseUrl}/questions`, request, { context: this.context })
+      .post<unknown>(`${this.apiBaseUrl}/questions`, request)
       .pipe(map((response) => this.parseMutationResponse(response)));
   }
 
   updateQuestion(questionId: number, request: QuestionMutation): Observable<TeacherQuestion> {
     return this.http
-      .put<unknown>(`${this.apiBaseUrl}/questions/${questionId}`, request, {
-        context: this.context,
-      })
+      .put<unknown>(`${this.apiBaseUrl}/questions/${questionId}`, request)
       .pipe(
         map((response) => {
           const question = this.parseMutationResponse(response);
@@ -122,9 +117,7 @@ export class QuestionBankApiService {
 
   archiveQuestion(questionId: number): Observable<TeacherQuestion> {
     return this.http
-      .post<unknown>(`${this.apiBaseUrl}/questions/${questionId}/archive`, {}, {
-        context: this.context,
-      })
+      .post<unknown>(`${this.apiBaseUrl}/questions/${questionId}/archive`, {})
       .pipe(
         map((response) => {
           const question = this.parseMutationResponse(response);
@@ -138,9 +131,7 @@ export class QuestionBankApiService {
 
   unarchiveQuestion(questionId: number): Observable<TeacherQuestion> {
     return this.http
-      .post<unknown>(`${this.apiBaseUrl}/questions/${questionId}/unarchive`, {}, {
-        context: this.context,
-      })
+      .post<unknown>(`${this.apiBaseUrl}/questions/${questionId}/unarchive`, {})
       .pipe(
         map((response) => {
           const question = this.parseMutationResponse(response);
@@ -153,9 +144,7 @@ export class QuestionBankApiService {
   }
 
   deleteQuestion(questionId: number): Observable<void> {
-    return this.http.delete<void>(`${this.apiBaseUrl}/questions/${questionId}`, {
-      context: this.context,
-    });
+    return this.http.delete<void>(`${this.apiBaseUrl}/questions/${questionId}`);
   }
 
   private parseMutationResponse(value: unknown): TeacherQuestion {

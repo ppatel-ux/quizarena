@@ -66,8 +66,8 @@ The old `core/routing/temporary-route-page/` was a placeholder while features we
 | [src/main.ts](src/main.ts) | Calls bootstrapApplication(App, appConfig) |
 | [app.config.ts](src/app/app.config.ts) | Provides router, HttpClient, interceptors, API URL, theme and AuthService initialization |
 | [app.routes.ts](src/app/app.routes.ts) | Connects URL paths to lazy-loaded routes and components |
-| [app.ts](src/app/app.ts) | Root component. Observes global loading, closes dialogs on session invalidation and shows global session/theme notifications |
-| [app.html](src/app/app.html) | Displays the global progress bar and router-outlet |
+| [app.ts](src/app/app.ts) | Root component. Closes dialogs on session invalidation and shows global session/theme notifications |
+| [app.html](src/app/app.html) | Displays the root router-outlet |
 | `app.scss`, `src/styles.scss` | Application-wide layout, Material theme and common style variables |
 | `src/environments/environment.ts`, `environment.development.ts` | Define API base URL |
 | `proxy.conf.json` | Sends Angular development requests under /api to the local backend on port 3001 |
@@ -203,8 +203,7 @@ An interceptor intercepts HttpClient traffic centrally. Feature API services do 
 flowchart TD
   P["Feature page"] --> A["Feature API service"]
   A --> H["HttpClient"]
-  H --> L["loadingInterceptor"]
-  L --> T["authInterceptor"]
+  H --> T["authInterceptor"]
   T --> E["errorInterceptor"]
   E --> B["Express API"]
   B --> D["Role and record checks, database"]
@@ -215,18 +214,15 @@ flowchart TD
 | File | Responsibility and affected features |
 | --- | --- |
 | `core/http/api-base-url.token.ts` | Provides the configured API address to every HTTP service |
-| [loading.interceptor.ts](src/app/core/http/loading.interceptor.ts) | Increments active request count on subscribe and decrements via finalize on success, error or cancellation. Affects all HTTP calls unless skipped |
-| `core/services/loading.service.ts` | Signal containing active request count. isLoading is true while count > 0. Root progress bar reads it |
-| [auth.interceptor.ts](src/app/core/http/auth.interceptor.ts) | Adds Authorization Bearer token only to the configured API origin/path and protected endpoints. Login and health are public |
-| [error.interceptor.ts](src/app/core/http/error.interceptor.ts) | Converts HttpErrorResponse to ApiError, invalidates matching rejected sessions and displays global unexpected error notifications |
+| [auth.interceptor.ts](src/app/core/http/auth.interceptor.ts) | Adds the Authorization Bearer token to protected API endpoints and handles authentication rejection using the request session version |
+| [error.interceptor.ts](src/app/core/http/error.interceptor.ts) | Converts HttpErrorResponse to a consistent ApiError for the caller |
 | `core/models/api-error.model.ts` | Status, code, message, kind, fieldErrors and details |
-| `core/http/notification-context.token.ts` | SKIP_GLOBAL_NOTIFICATIONS flag lets forms or pages show their own error messages |
 | `core/services/notification.service.ts` | Central Material snackbars and short-window duplicate suppression |
 | `core/theme/theme.service.ts` | Reads and stores the global light/dark preference and applies document theme |
 
-The status bar keeps spinning when multiple requests are active, even if one finishes earlier. SKIP_GLOBAL_LOADING can be used for quiet background checks. Context tokens are request metadata inside Angular.
+Each feature owns its loading indicators and error messages. API services use typed HttpClient requests directly. NotificationService displays explicit success or error messages requested by a page.
 
-The auth interceptor also records the session version. If a previous user's request fails after a new login, the error interceptor compares versions before invalidating authentication. On real expiry or deactivation, AuthService clears the matching session, App closes all dialogs and reports the reason, and the shell redirects to login.
+Responses pass back through the interceptors in reverse order. The error interceptor produces an ApiError, then the auth interceptor recognizes authentication rejection through auth-error.ts. The auth interceptor captures the session version in a local variable when attaching the token. AuthService checks that version before invalidating a session, so an older request cannot invalidate a new login. App closes open dialogs and displays the session reason, and AppShell redirects to login.
 
 ## 6. Layouts and centralized models and dialogs
 
@@ -663,7 +659,7 @@ Follow a UI action end to end. Avoid trying to memorize all files at once.
 1. Trace main.ts → app.config.ts → app.routes.ts. Open a URL and identify its component.
 2. Read the two error pages. Then open login.html and find onSubmit() in login.ts.
 3. Trace login.ts → AuthService → AuthApiService → backend auth route. Open the core guard files and understand when each runs.
-4. Trace one API request through the three interceptors. Observe the loading bar and a server error.
+4. Trace one API request through the two interceptors. Observe the page loading indicator and a server error.
 5. Study UsersPage and UserFormDialog. Create an account and follow its request.
 6. Study ClassesPage. Assign a teacher, enroll a student and inspect the record relationships.
 7. Study QuestionBankPage and QuestionEditorPage. Create each question type and inspect the payload.
@@ -690,7 +686,7 @@ Open the browser Developer Tools Network panel and select Fetch/XHR. Observe the
 
 - Can you explain why authentication, route role checks and backend record checks are separate?
 - Can you trace a login click from HTML to the backend and then to the correct page?
-- Can you explain why the loading service tracks a count instead of a single boolean?
+- Can you explain how a feature manages its own loading state and API errors?
 - Where does an answer live before the student submits?
 - Which file controls the timer, and why can an expired attempt still be submitted manually?
 - Why is a false True/False answer counted as answered?

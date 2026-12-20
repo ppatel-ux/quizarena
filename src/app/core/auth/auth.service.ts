@@ -16,6 +16,7 @@ import {
 } from 'rxjs';
 
 import { AuthApiService } from './auth-api.service';
+import { getAuthRejectionReason } from './auth-error';
 import { ApiError } from '../models/api-error.model';
 import {
   AUTH_SESSION_STORAGE_KEY,
@@ -332,16 +333,8 @@ export class AuthService {
       return null;
     }
 
-    switch (error.code) {
-      case 'TOKEN_EXPIRED':
-        return 'server-expiration';
-      case 'ACCOUNT_DEACTIVATED':
-        return 'account-deactivated';
-      case 'INVALID_TOKEN':
-        return 'invalid-token';
-      case 'UNAUTHENTICATED':
-        return 'missing-authentication';
-    }
+    const reason = getAuthRejectionReason(error);
+    if (reason) return reason;
 
     const expiresAt = this.session?.expiresAt;
 
