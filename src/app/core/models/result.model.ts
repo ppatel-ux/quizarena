@@ -2,7 +2,7 @@ import type {
   AttemptAnswer,
   AttemptQuestion,
   AttemptQuestionOption,
-} from '../exam-attempt/models/question.models';
+} from './question.models';
 
 export interface ExamResult {
   attemptId: number;

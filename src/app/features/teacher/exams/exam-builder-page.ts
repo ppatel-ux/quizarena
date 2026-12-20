@@ -1,4 +1,4 @@
-import { closeDialogOnDestroy } from '../../../shared/dialogs/page-dialog';
+import { closeDialogOnDestroy } from '../../../core/dialogs/page-dialog';
 import { TitleCasePipe } from '@angular/common';
 import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
@@ -31,8 +31,8 @@ import {
 import { CanDeactivateAware } from '../../../core/guards/can-deactivate.guard';
 import {
   ConfirmationDialog,
-} from '../../../shared/dialogs/confirmation-dialog';
-import type { ConfirmationDialogData } from '../../../shared/dialogs/confirmation-dialog.model';
+} from '../../../core/dialogs/confirmation-dialog';
+import type { ConfirmationDialogData } from '../../../core/models/confirmation-dialog.model';
 import { ApiError } from '../../../core/models/api-error.model';
 import { UnsavedChangesProtectionService } from '../routing/unsaved-changes-protection.service';
 import { QuestionBankApiService } from '../question-bank/question-bank-api.service';
@@ -43,7 +43,7 @@ import {
   QuestionSubject,
   QuestionType,
   TeacherQuestion,
-} from '../question-bank/models/question-bank.model';
+} from '../../../core/models/question-bank.model';
 import { TeacherExamsApiService } from './teacher-exams-api.service';
 import {
   ExamDraftMutation,
@@ -52,7 +52,7 @@ import {
   TeacherExamDetail,
   TeacherExamMutation,
   TeacherExamSettings,
-} from './models/teacher-exams.model';
+} from '../../../core/models/teacher-exams.model';
 
 interface SelectionControls {
   readonly questionId: FormControl<number>;

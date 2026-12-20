@@ -8,10 +8,8 @@ import { MatSortModule, Sort } from '@angular/material/sort';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { ApiError } from '../../../core/models/api-error.model';
-import {
-  AssignedExamsApiService,
-  ExamHistoryResponse,
-} from '../assigned-exams/assigned-exams-api.service';
+import { ExamHistoryResponse } from '../../../core/models/assigned-exams.model';
+import { AssignedExamsApiService } from '../assigned-exams/assigned-exams-api.service';
 
 @Component({
   selector: 'app-history-page',

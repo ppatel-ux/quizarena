@@ -10,13 +10,13 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { debounceTime, finalize, Subscription } from 'rxjs';
-import { AuthUser, UserRole } from '../../../core/auth/models/auth.models';
+import { AuthUser, UserRole } from '../../../core/models/auth.models';
 import { ApiError } from '../../../core/models/api-error.model';
 import { NotificationService } from '../../../core/services/notification.service';
-import { closeDialogOnDestroy } from '../../../shared/dialogs/page-dialog';
-import { ConfirmationDialogData } from '../../../shared/dialogs/confirmation-dialog.model';
-import { ConfirmationDialog } from '../../../shared/dialogs/confirmation-dialog';
-import { UserFormDialog } from './user-form-dialog';
+import { closeDialogOnDestroy } from '../../../core/dialogs/page-dialog';
+import { ConfirmationDialogData } from '../../../core/models/confirmation-dialog.model';
+import { ConfirmationDialog } from '../../../core/dialogs/confirmation-dialog';
+import { UserFormDialog } from '../../../core/dialogs/user-form-dialog/user-form-dialog';
 import { UsersApiService } from './users-api.service';
 
 @Component({

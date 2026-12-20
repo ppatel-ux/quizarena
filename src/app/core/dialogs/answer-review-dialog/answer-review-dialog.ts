@@ -7,11 +7,11 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { finalize } from 'rxjs';
 
-import { ApiError } from '../../../core/models/api-error.model';
-import { StudentExamAttemptApiService } from '../../student/exam-attempt/student-exam-attempt-api.service';
-import { ExamResult, ResultQuestion } from '../../student/results/result.model';
-import { StudentAttempt } from './models/exam-results.model';
-import { TeacherExamsApiService } from './teacher-exams-api.service';
+import { ApiError } from '../../models/api-error.model';
+import { StudentExamAttemptApiService } from '../../../features/student/exam-attempt/student-exam-attempt-api.service';
+import { ExamResult, ResultQuestion } from '../../models/result.model';
+import { StudentAttempt } from '../../models/exam-results.model';
+import { TeacherExamsApiService } from '../../../features/teacher/exams/teacher-exams-api.service';
 
 @Component({
   selector: 'app-answer-review-dialog',

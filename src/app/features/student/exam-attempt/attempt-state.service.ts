@@ -10,7 +10,7 @@ import {
   AttemptQuestion,
   AttemptQuestionProgress,
   StudentAttemptResponse,
-} from './models/exam-attempt.model';
+} from '../../../core/models/exam-attempt.model';
 
 type AttemptLifecycleStatus = 'idle' | 'in-progress' | 'submitted';
 type AttemptLifecycleEvent = 'expired' | 'submitted';

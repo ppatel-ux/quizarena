@@ -4,7 +4,7 @@ import { DestroyRef, Service, inject } from '@angular/core';
 import {
   AttemptRecoveryRecord,
   isAttemptRecoveryRecord,
-} from '../models/attempt-recovery.model';
+} from '../../../../core/models/attempt-recovery.model';
 
 const DATABASE_NAME = 'quizarena';
 const DATABASE_VERSION = 1;

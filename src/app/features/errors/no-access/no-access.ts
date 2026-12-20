@@ -21,6 +21,7 @@ export class NoAccess {
   protected readonly destination = computed(() => {
     const role = this.auth.currentUser()?.role; // role or undefined
 
-    return role ? getRoleDefaultRoute(role) : '/login'; // if no role, return login route
+    return role ? getRoleDefaultRoute(role) : '/login'; 
+    // if role is defined, return default route based on role, if no role then return login route
   });
 }

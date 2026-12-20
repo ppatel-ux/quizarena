@@ -12,7 +12,7 @@ import {
   AuthUser,
   LoginRequest,
   LoginResponse
-} from './models/auth.models';
+} from '../models/auth.models';
 
 @Service()
 export class AuthApiService {

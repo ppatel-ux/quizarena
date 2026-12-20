@@ -12,7 +12,7 @@ import {
 
 import { NotificationService } from '../../../../core/services/notification.service';
 import { AttemptStateService } from '../attempt-state.service';
-import { StudentAttemptResponse } from '../models/exam-attempt.model';
+import { StudentAttemptResponse } from '../../../../core/models/exam-attempt.model';
 
 const TIMER_CHECK_INTERVAL_MS = 250;
 const WARNING_THRESHOLD_SECONDS = 5 * 60;

@@ -2,7 +2,7 @@ import { Component, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 
-import type { ConfirmationDialogData } from './confirmation-dialog.model';
+import type { ConfirmationDialogData } from '../models/confirmation-dialog.model';
 
 @Component({
   selector: 'app-confirmation-dialog',

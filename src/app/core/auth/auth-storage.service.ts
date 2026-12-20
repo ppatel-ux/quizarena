@@ -1,5 +1,5 @@
 import { Service } from '@angular/core';
-import { StoredSession } from './models/auth.models';
+import { StoredSession } from '../models/auth.models';
 
 export const AUTH_SESSION_STORAGE_KEY = 'quizarena:auth:session';
 

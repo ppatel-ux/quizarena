@@ -1,3 +1,4 @@
+import type { AuthUser } from './auth.models';
 import { PersonReference, parsePersonReference } from './person-reference.model';
 import { PaginationMeta, parsePageMeta } from './pagination.model';
 import { isRecord, isPositiveInteger, isNonNegativeInteger, isDateString } from './api-validation';
@@ -9,6 +10,12 @@ export interface ClassSummary {
   readonly teachers: readonly PersonReference[];
   readonly studentCount: number;
   readonly createdAt: string;
+}
+
+export type Student = Pick<AuthUser, 'id' | 'name' | 'email' | 'active'>;
+
+export interface ClassDetail extends ClassSummary {
+  students: Student[];
 }
 
 export interface ClassListResponse {

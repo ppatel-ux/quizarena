@@ -6,7 +6,7 @@ import type {
   AttemptAnswer,
   AttemptAnswerValue,
   ShortTextQuestion as ShortTextQuestionModel,
-} from '../../models/question.models';
+} from '../../../../../core/models/question.models';
 
 @Component({
   selector: 'app-short-text-question',

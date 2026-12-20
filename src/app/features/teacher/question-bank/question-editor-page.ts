@@ -30,7 +30,7 @@ import {
   QuestionSubject,
   QuestionType,
   TeacherQuestion,
-} from './models/question-bank.model';
+} from '../../../core/models/question-bank.model';
 
 interface OptionControls {
   readonly id: FormControl<string | null>;

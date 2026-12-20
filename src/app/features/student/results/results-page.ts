@@ -7,10 +7,10 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ApiError } from '../../../core/models/api-error.model';
-import { AttemptQuestion } from '../exam-attempt/models/question.models';
+import { AttemptQuestion } from '../../../core/models/question.models';
 import { QuestionRenderer } from '../exam-attempt/question-renderer/question-renderer';
 import { StudentExamAttemptApiService } from '../exam-attempt/student-exam-attempt-api.service';
-import { ExamResult, ResultQuestion } from './result.model';
+import { ExamResult, ResultQuestion } from '../../../core/models/result.model';
 
 @Component({
   selector: 'app-results-page',

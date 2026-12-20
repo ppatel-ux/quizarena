@@ -1,12 +1,12 @@
-import { ClassListResponse, parseClassList } from '../../../shared/models/class.model';
+import { ClassListResponse, parseClassList } from '../../../core/models/class.model';
 import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { map, Observable } from 'rxjs';
 
 import { API_BASE_URL } from '../../../core/http/api-base-url.token';
 import { SKIP_GLOBAL_NOTIFICATIONS } from '../../../core/http/notification-context.token';
-import type { ExamResult } from '../../student/results/result.model';
-import type { ExamAttemptsPage, ExamStats } from './models/exam-results.model';
+import type { ExamResult } from '../../../core/models/result.model';
+import type { ExamAttemptsPage, ExamStats } from '../../../core/models/exam-results.model';
 import {
   TeacherExamDetail,
   TeacherExamListQuery,
@@ -14,7 +14,7 @@ import {
   TeacherExamMutation,
   parseTeacherExamDetail,
   parseTeacherExamList,
-} from './models/teacher-exams.model';
+} from '../../../core/models/teacher-exams.model';
 
 @Service()
 export class TeacherExamsApiService {

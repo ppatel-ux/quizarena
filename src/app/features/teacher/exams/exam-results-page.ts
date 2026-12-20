@@ -11,10 +11,10 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { debounceTime, finalize, Subscription } from 'rxjs';
-import { closeDialogOnDestroy } from '../../../shared/dialogs/page-dialog';
-import { AnswerReviewDialog } from './answer-review-dialog';
-import { ExamAttemptsPage, ExamStats, StudentAttempt } from './models/exam-results.model';
-import { TeacherExamSummary } from './models/teacher-exams.model';
+import { closeDialogOnDestroy } from '../../../core/dialogs/page-dialog';
+import { AnswerReviewDialog } from '../../../core/dialogs/answer-review-dialog/answer-review-dialog';
+import { ExamAttemptsPage, ExamStats, StudentAttempt } from '../../../core/models/exam-results.model';
+import { TeacherExamSummary } from '../../../core/models/teacher-exams.model';
 import { TeacherExamsApiService } from './teacher-exams-api.service';
 
 @Component({

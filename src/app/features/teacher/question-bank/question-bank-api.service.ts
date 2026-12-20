@@ -13,7 +13,7 @@ import {
   parseQuestionListResponse,
   parseQuestionSubjects,
   parseTeacherQuestion,
-} from './models/question-bank.model';
+} from '../../../core/models/question-bank.model';
 
 @Service()
 export class QuestionBankApiService {

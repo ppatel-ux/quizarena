@@ -1,3 +1,6 @@
+import type { AttemptSubmissionResponse } from './exam-attempt.model';
+import type { PaginationMeta } from './pagination.model';
+
 type ExamAvailabilityState = 'upcoming' | 'open' | 'closed';
 
 type StudentAttemptStatus = 'in-progress' | 'submitted';
@@ -46,4 +49,9 @@ export type AssignedExamsResponse = {
 
 export interface AssignedExamDetailResponse extends AssignedExam {
   readonly serverTime: string;
+}
+
+export interface ExamHistoryResponse {
+  data: (AttemptSubmissionResponse & { examTitle: string })[];
+  meta: PaginationMeta;
 }

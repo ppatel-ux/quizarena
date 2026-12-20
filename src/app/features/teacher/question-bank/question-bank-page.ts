@@ -1,4 +1,4 @@
-import { closeDialogOnDestroy } from '../../../shared/dialogs/page-dialog';
+import { closeDialogOnDestroy } from '../../../core/dialogs/page-dialog';
 import { DatePipe, TitleCasePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -23,8 +23,8 @@ import {
 import { ApiError } from '../../../core/models/api-error.model';
 import {
   ConfirmationDialog,
-} from '../../../shared/dialogs/confirmation-dialog';
-import type { ConfirmationDialogData } from '../../../shared/dialogs/confirmation-dialog.model';
+} from '../../../core/dialogs/confirmation-dialog';
+import type { ConfirmationDialogData } from '../../../core/models/confirmation-dialog.model';
 import { QuestionBankApiService } from './question-bank-api.service';
 import {
   QuestionDifficulty,
@@ -36,7 +36,7 @@ import {
   QuestionType,
   SortOrder,
   TeacherQuestion,
-} from './models/question-bank.model';
+} from '../../../core/models/question-bank.model';
 
 type QuestionAction = 'archive' | 'unarchive' | 'delete';
 

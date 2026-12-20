@@ -1,6 +1,6 @@
-import { isRecord, isPositiveInteger, isNonNegativeInteger, isDateString } from '../../../../shared/models/api-validation';
-import { PersonReference, parsePersonReference } from '../../../../shared/models/person-reference.model';
-import { PaginationMeta, parsePageMeta } from '../../../../shared/models/pagination.model';
+import { isRecord, isPositiveInteger, isNonNegativeInteger, isDateString } from './api-validation';
+import { PersonReference, parsePersonReference } from './person-reference.model';
+import { PaginationMeta, parsePageMeta } from './pagination.model';
 
 export type TeacherExamStatus = 'draft' | 'published';
 export type TeacherExamState = 'draft' | 'upcoming' | 'open' | 'closed';

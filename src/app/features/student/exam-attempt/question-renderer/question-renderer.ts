@@ -1,7 +1,7 @@
 import { Component, computed, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 
-import type { AttemptAnswer, AttemptAnswerValue, AttemptQuestion } from '../models/question.models';
+import type { AttemptAnswer, AttemptAnswerValue, AttemptQuestion } from '../../../../core/models/question.models';
 import { ShortTextQuestionComponent } from './short-text-question/short-text-question';
 
 @Component({

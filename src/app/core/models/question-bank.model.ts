@@ -1,5 +1,5 @@
-import { isRecord, isPositiveInteger, isNonNegativeInteger, isDateString } from '../../../../shared/models/api-validation';
-import { PaginationMeta, parsePageMeta } from '../../../../shared/models/pagination.model';
+import { isRecord, isPositiveInteger, isNonNegativeInteger, isDateString } from './api-validation';
+import { PaginationMeta, parsePageMeta } from './pagination.model';
 
 export type QuestionType = 'single' | 'multiple' | 'truefalse' | 'text';
 export type QuestionDifficulty = 'easy' | 'medium' | 'hard';

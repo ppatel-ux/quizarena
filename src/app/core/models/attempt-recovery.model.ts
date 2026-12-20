@@ -1,4 +1,4 @@
-import { isRecord, isPositiveInteger } from '../../../../shared/models/api-validation';
+import { isRecord, isPositiveInteger } from './api-validation';
 import {
   AttemptAnswer,
   AttemptAnswerUpdate,

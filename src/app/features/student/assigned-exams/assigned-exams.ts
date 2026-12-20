@@ -1,4 +1,4 @@
-import { closeDialogOnDestroy } from '../../../shared/dialogs/page-dialog';
+import { closeDialogOnDestroy } from '../../../core/dialogs/page-dialog';
 import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -18,19 +18,19 @@ import { ApiError } from '../../../core/models/api-error.model';
 import { NotificationService } from '../../../core/services/notification.service';
 import {
   ExamInstructionsDialog,
-} from './exam-instructions-dialog/exam-instructions-dialog';
+} from '../../../core/dialogs/exam-instructions-dialog/exam-instructions-dialog';
 import type {
   ExamInstructionsDialogData,
   ExamInstructionsDialogResult,
-} from './models/exam-instructions-dialog.model';
+} from '../../../core/models/exam-instructions-dialog.model';
 import { AssignedExamsApiService } from './assigned-exams-api.service';
-import { AssignedExam, AssignedExamsResponse } from './models/assigned-exams.model';
+import { AssignedExam, AssignedExamsResponse } from '../../../core/models/assigned-exams.model';
 import { StudentExamAttemptApiService } from '../exam-attempt/student-exam-attempt-api.service';
 import {
   InProgressAttemptResponse,
   StudentAttemptResponse,
   StudentExamDetailResponse,
-} from '../exam-attempt/models/exam-attempt.model';
+} from '../../../core/models/exam-attempt.model';
 
 type ExamSectionId = 'in-progress' | 'expired' | 'available' | 'upcoming' | 'completed' | 'closed';
 

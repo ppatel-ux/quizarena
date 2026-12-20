@@ -1,5 +1,5 @@
-import { isRecord, isPositiveInteger, isDateString } from '../../../../shared/models/api-validation';
-import { AssignedExamDetailResponse } from '../../assigned-exams/models/assigned-exams.model';
+import { isRecord, isPositiveInteger, isDateString } from './api-validation';
+import { AssignedExamDetailResponse } from './assigned-exams.model';
 import type {
   AttemptAnswer,
   AttemptAnswerUpdate,

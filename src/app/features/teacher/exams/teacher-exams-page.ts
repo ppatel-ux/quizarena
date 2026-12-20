@@ -1,4 +1,4 @@
-import { ClassSummary } from '../../../shared/models/class.model';
+import { ClassSummary } from '../../../core/models/class.model';
 import { DatePipe, TitleCasePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -28,7 +28,7 @@ import {
   TeacherExamState,
   TeacherExamStatusFilter,
   TeacherExamSummary,
-} from './models/teacher-exams.model';
+} from '../../../core/models/teacher-exams.model';
 
 const DEFAULT_QUERY: TeacherExamListQuery = {
   page: 1,

@@ -30,7 +30,7 @@ import {
   UserRole,
   SessionInvalidationReason,
   SessionInvalidationEvent
-} from './models/auth.models';
+} from '../models/auth.models';
 
 @Service()
 export class AuthService {
@@ -91,6 +91,8 @@ export class AuthService {
 
   readonly currentUser = computed<AuthUser | null>(() => {
     const state = this.state();
+    // if the current state is 'authenticated', return the user object, otherwise return null
+    //login page, guards and routes can use this to determine if user is logged in and what role they have
 
     return state.status === 'authenticated'
       ? state.user

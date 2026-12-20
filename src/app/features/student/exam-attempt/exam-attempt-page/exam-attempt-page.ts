@@ -1,5 +1,5 @@
-import { closeDialogOnDestroy } from '../../../../shared/dialogs/page-dialog';
-import { isRecord } from '../../../../shared/models/api-validation';
+import { closeDialogOnDestroy } from '../../../../core/dialogs/page-dialog';
+import { isRecord } from '../../../../core/models/api-validation';
 import { DatePipe, DOCUMENT } from '@angular/common';
 import { Component, DestroyRef, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -37,7 +37,7 @@ import { CanDeactivateAware } from '../../../../core/guards/can-deactivate.guard
 import { QuestionRenderer } from '../question-renderer/question-renderer';
 import {
   AttemptLeaveDialog,
-} from '../attempt-leave-dialog/attempt-leave-dialog';
+} from '../../../../core/dialogs/attempt-leave-dialog/attempt-leave-dialog';
 import { AttemptRecoveryService } from '../attempt-recovery/attempt-recovery.service';
 import { AttemptRecoveryStorageService } from '../attempt-recovery/attempt-recovery-storage.service';
 import { AttemptSubmissionService } from '../attempt-submission.service';
@@ -46,7 +46,7 @@ import { ExamTimerService } from '../exam-timer/exam-timer.service';
 import type {
   AttemptLeaveDialogData,
   AttemptLeaveDialogResult,
-} from '../models/attempt-dialogs.model';
+} from '../../../../core/models/attempt-dialogs.model';
 import { AttemptStateService } from '../attempt-state.service';
 import { QuestionNavigator } from '../question-navigator/question-navigator';
 import { QuestionPalette } from '../question-palette/question-palette';
@@ -56,7 +56,7 @@ import {
   AttemptQuestion,
   StudentAttemptResponse,
   parseStudentAttemptResponse,
-} from '../models/exam-attempt.model';
+} from '../../../../core/models/exam-attempt.model';
 import { StudentExamAttemptApiService } from '../student-exam-attempt-api.service';
 
 interface AttemptRoute {

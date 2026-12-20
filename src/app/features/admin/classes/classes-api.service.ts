@@ -3,20 +3,16 @@ import { DestroyRef, inject, Service } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom, map, Observable, of, retry, throwError } from 'rxjs';
 import { ApiError } from '../../../core/models/api-error.model';
-import { AuthUser } from '../../../core/auth/models/auth.models';
+import { AuthUser } from '../../../core/models/auth.models';
 import { API_BASE_URL } from '../../../core/http/api-base-url.token';
 import { SKIP_GLOBAL_NOTIFICATIONS } from '../../../core/http/notification-context.token';
 import {
+  ClassDetail,
   ClassSummary,
   parseClassList,
-} from '../../../shared/models/class.model';
-import { PaginationMeta } from '../../../shared/models/pagination.model';
+} from '../../../core/models/class.model';
+import { PaginationMeta } from '../../../core/models/pagination.model';
 import { UsersApiService } from '../users/users-api.service';
-
-export type Student = Pick<AuthUser, 'id' | 'name' | 'email' | 'active'>;
-export interface ClassDetail extends ClassSummary {
-  students: Student[];
-}
 
 @Service()
 export class ClassesApiService {

@@ -2,7 +2,7 @@ import { HttpClient, HttpContext } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
-import type { ExamResult } from '../results/result.model';
+import type { ExamResult } from '../../../core/models/result.model';
 import { API_BASE_URL } from '../../../core/http/api-base-url.token';
 import { SKIP_GLOBAL_LOADING } from '../../../core/http/loading.interceptor';
 import { SKIP_GLOBAL_NOTIFICATIONS } from '../../../core/http/notification-context.token';
@@ -11,7 +11,7 @@ import {
   AttemptSubmissionRequest,
   StudentAttemptResponse,
   StudentExamDetailResponse,
-} from './models/exam-attempt.model';
+} from '../../../core/models/exam-attempt.model';
 
 @Service()
 export class StudentExamAttemptApiService {

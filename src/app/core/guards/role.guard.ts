@@ -7,7 +7,7 @@ import {
 } from '@angular/router';
 
 import { AuthService } from '../auth/auth.service';
-import { UserRole } from '../auth/models/auth.models';
+import { UserRole } from '../models/auth.models';
 import { getNavigationTarget } from '../routing/return-url';
 
 // 	Prevent unauthorized route activation based on user role
@@ -36,6 +36,7 @@ export const roleGuard: CanMatchFn = async (route, segments) => {
   return true;
 };
 
+// 	Prevent unauthorized child route activation based on user role
 export const roleActivationGuard: CanActivateChildFn = async (
   child,
   state

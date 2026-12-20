@@ -5,7 +5,7 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import type {
   AttemptSubmitDialogData,
   AttemptSubmitDialogResult,
-} from '../models/attempt-dialogs.model';
+} from '../../models/attempt-dialogs.model';
 
 @Component({
   selector: 'app-attempt-submit-dialog',

@@ -20,7 +20,7 @@ import {
 import { filter, map } from 'rxjs';
 
 import { AuthService } from '../../core/auth/auth.service';
-import { UserRole } from '../../core/auth/models/auth.models';
+import { UserRole } from '../../core/models/auth.models';
 import {
   getRoleDefaultRoute,
   getRolePathPrefix

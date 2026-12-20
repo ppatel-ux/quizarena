@@ -18,18 +18,18 @@ import {
 import { NotificationService } from '../../../core/services/notification.service';
 import {
   AttemptSubmitDialog,
-} from './attempt-submit-dialog/attempt-submit-dialog';
+} from '../../../core/dialogs/attempt-submit-dialog/attempt-submit-dialog';
 import type {
   AttemptSubmitDialogData,
   AttemptSubmitDialogResult,
-} from './models/attempt-dialogs.model';
+} from '../../../core/models/attempt-dialogs.model';
 import { AttemptRecoveryService } from './attempt-recovery/attempt-recovery.service';
 import { AttemptStateService } from './attempt-state.service';
 import { ExamTimerService } from './exam-timer/exam-timer.service';
 import {
   parseAttemptSubmissionResponse,
   parseStudentAttemptResponse,
-} from './models/exam-attempt.model';
+} from '../../../core/models/exam-attempt.model';
 import { StudentExamAttemptApiService } from './student-exam-attempt-api.service';
 
 type AttemptSubmissionStatus =

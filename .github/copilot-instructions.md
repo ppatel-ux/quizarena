@@ -23,7 +23,11 @@ to recur.
 - Use standalone components, directives, and pipes. Standalone is the
   default; do not write `standalone: true`.
 - Lazy-load feature route trees and feature components. Do not eagerly import
-  lazy feature implementations from the application shell or core.
+  lazy feature implementations from the application shell or core startup.
+- Keep shared infrastructure and all application models in `core/` and
+  `core/models/`. Keep dialog components and their templates/styles in
+  `core/dialogs/`. Feature pages and API services remain in their role folders.
+  Keep feature-specific dialogs lazy by importing them from the pages that use them.
 - Use `@Service()` for new root singleton services on the project's Angular
   22+ version. Use `inject()` for dependencies. Keep services focused and
   avoid subscriptions inside API services.

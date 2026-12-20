@@ -6,7 +6,7 @@ import { MatButtonModule } from '@angular/material/button';
 import type {
   ExamInstructionsDialogData,
   ExamInstructionsDialogResult,
-} from '../models/exam-instructions-dialog.model';
+} from '../../models/exam-instructions-dialog.model';
 
 @Component({
   selector: 'app-exam-instructions-dialog',

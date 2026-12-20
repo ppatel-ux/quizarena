@@ -1,12 +1,12 @@
-import { closeDialogOnDestroy } from '../../../shared/dialogs/page-dialog';
+import { closeDialogOnDestroy } from '../../../core/dialogs/page-dialog';
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Service, inject } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { firstValueFrom } from 'rxjs';
 
 import { AuthService } from '../../../core/auth/auth.service';
-import { ConfirmationDialog } from '../../../shared/dialogs/confirmation-dialog';
-import type { ConfirmationDialogData } from '../../../shared/dialogs/confirmation-dialog.model';
+import { ConfirmationDialog } from '../../../core/dialogs/confirmation-dialog';
+import type { ConfirmationDialogData } from '../../../core/models/confirmation-dialog.model';
 
 @Service()
 export class UnsavedChangesProtectionService {

@@ -82,24 +82,26 @@ quizarena/
 |-- backend/                 # Express mock API, seed data and regression tests
 |-- src/
 |   +-- app/
-|       |-- core/            # Auth, route guards, HTTP interceptors, theme, notifications
+|       |-- core/            # Common infrastructure, centralized models and dialogs
+|       |   |-- models/      # All application data models and validation helpers
+|       |   +-- dialogs/     # Reusable and feature-specific dialog components
 |       |-- features/
 |       |   |-- auth/        # Login
 |       |   |-- admin/       # Users and classes
 |       |   |-- teacher/     # Question bank, exam builder, results and review
 |       |   |-- student/     # Assigned exams, attempts, history and results
 |       |   +-- errors/      # Access denied and not found
-|       |-- shared/          # Reusable dialogs, API models and validation
 |       |-- layouts/         # App shell and role navigation
 |       |-- app.config.ts
 |       +-- app.routes.ts
 |-- README.md
 |-- DEMO.md
 |-- CHALLENGES.md
+|-- PROJECT_WALKTHROUGH.md
 +-- EXAM_MANUAL_VERIFICATION.md
 ```
 
-Feature routes are lazy-loaded. Pages own the UI, typed Reactive Forms handle input, feature API services handle HTTP, and Signals represent UI state. Exam attempt services are scoped to the page so their timer, recovery and submission state has the correct lifetime. Shared models and validation live in `shared/`.
+Feature routes are lazy-loaded. Pages own the UI, typed Reactive Forms handle input, feature API services handle HTTP, and Signals represent UI state. Exam attempt services are scoped to the page so their timer, recovery and submission state has the correct lifetime. Models and validation live in `core/models/`, and dialog components in `core/dialogs/`. Feature pages and API services remain in their role folders.
 
 ## Verification
 
@@ -117,6 +119,7 @@ The manual submission regression tests use an isolated database. The app was als
 
 - [10-minute demo walkthrough](DEMO.md)
 - [Three technical challenges and solutions](CHALLENGES.md)
+- [Complete project walkthrough](PROJECT_WALKTHROUGH.md)
 - [Technical decisions](DECISIONS.md)
 - [Frontend coding conventions](.github/copilot-instructions.md)
 

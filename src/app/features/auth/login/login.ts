@@ -20,7 +20,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 
 import { AuthService } from '../../../core/auth/auth.service';
-import { UserRole } from '../../../core/auth/models/auth.models';
+import { UserRole } from '../../../core/models/auth.models';
 import { ApiError } from '../../../core/models/api-error.model';
 import {
   getRoleDefaultRoute,
@@ -45,16 +45,18 @@ export class Login {
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  protected readonly authState = this.auth.state;
-  protected readonly isLoggingIn = this.auth.isLoggingIn;
-  protected readonly isAuthenticated = this.auth.isAuthenticated;
-  protected readonly currentUser = this.auth.currentUser;
-  protected readonly persistenceWarning = this.auth.persistenceWarning;
+
+  protected readonly authState = this.auth.state; // current authentication state, can be 'authenticated', 'unauthenticated', or 'initializing'
+  protected readonly isLoggingIn = this.auth.isLoggingIn; // true if login request is in progress, false otherwise
+  protected readonly isAuthenticated = this.auth.isAuthenticated; // true if user is authenticated, false otherwise
+  protected readonly currentUser = this.auth.currentUser; // current authenticated user, null if not authenticated
+  protected readonly persistenceWarning = this.auth.persistenceWarning; // true if there is a warning about session persistence, false otherwise
 
   protected readonly hidePassword = signal(true);
   protected readonly loginError = signal<string | null>(null);
 
   protected readonly loginForm = this.fb.group({
+    // both have empty string as default value, so that form is valid only when both fields are filled
     email: ['', [Validators.required, Validators.email]],
     password: ['', Validators.required]
   });
@@ -63,6 +65,7 @@ export class Login {
     this.loginForm.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
+        // reset login error message when user changes form values on incorrect password or login attempt 
         this.loginError.set(null);
       });
   }
@@ -80,6 +83,7 @@ export class Login {
       this.navigateAfterAuthentication(user.role);
     }
   }
+  
   protected async onSubmit(): Promise<void> {
     if (
       this.isLoggingIn() ||
@@ -91,13 +95,17 @@ export class Login {
 
     this.loginError.set(null);
 
+    // validate form before submitting
     if (this.loginForm.invalid) {
       this.loginForm.markAllAsTouched();
       return;
     }
-
+    
+    // get email and password from form values
     const { email, password } = this.loginForm.getRawValue();
 
+    //call auth service to login with provided credentials 
+    // if successful navigate to appropriate route based on user role, if failed show error message
     try {
       const user = await this.auth.login({ email, password });
       this.loginForm.controls.password.reset();
@@ -109,16 +117,19 @@ export class Login {
   }
 
   private navigateAfterAuthentication(role: UserRole): void {
-    const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
+    const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl'); // get returnUrl from query params, if any
+
     const destination =
       getValidatedReturnUrl(this.router, returnUrl, role) ??
       getRoleDefaultRoute(role);
-
+      // destination stores the route to navigate to after successful login, 
+      // if returnUrl is valid then navigate to returnUrl, else navigate to default route based on user role
     void this.router.navigateByUrl(destination);
   }
 
   private getLoginErrorMessage(error: unknown): string {
     if (!(error instanceof ApiError)) {
+      // if error is not an instance of ApiError, return generic error message
       return 'Unable to sign in. Please try again.';
     }
 

@@ -26,10 +26,12 @@ export const appConfig: ApplicationConfig = {
 
     provideRouter(routes),
 
+    // sequence of interceptors matters, 
+    // they are executed in the order they are provided and returned in reverse order
     provideHttpClient(
       withInterceptors([
-        loadingInterceptor,
-        authInterceptor,
+        loadingInterceptor, 
+        authInterceptor, 
         errorInterceptor
       ])
     ),
@@ -39,9 +41,15 @@ export const appConfig: ApplicationConfig = {
       useValue: environment.apiBaseUrl
     },
 
+    // Initialize services before the app starts
     provideAppInitializer(() => {
+      // Initialize theme service first, then auth service
+      // theme first reads preferences from local storage, then auth service checks if user is logged in and may update theme based on user preferences
       inject(ThemeService).initialize();
-      return inject(AuthService).initialize();
+      // Initialize auth service to check if user is already logged in
+      return inject(AuthService).initialize(); // returns a promise that resolves when initialization is complete
+      // Note: The order of initialization matters, as the theme service may depend on the auth service for user preferences
+      
     })
   ]
 };

@@ -1,16 +1,10 @@
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
-import { AuthUser, UserRole } from '../../../core/auth/models/auth.models';
+import { AuthUser } from '../../../core/models/auth.models';
+import { NewUser, UserDetails } from '../../../core/models/user-management.model';
 import { API_BASE_URL } from '../../../core/http/api-base-url.token';
 import { SKIP_GLOBAL_NOTIFICATIONS } from '../../../core/http/notification-context.token';
-import { PaginationMeta } from '../../../shared/models/pagination.model';
-
-type UserDetails = Pick<AuthUser, 'name' | 'email'>;
-type NewUser = UserDetails & {
-  role: UserRole.Student | UserRole.Teacher;
-  password: string;
-  classId: number | null;
-};
+import { PaginationMeta } from '../../../core/models/pagination.model';
 
 @Service()
 export class UsersApiService {

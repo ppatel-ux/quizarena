@@ -10,12 +10,12 @@ import { StudentExamAttemptApiService } from '../student-exam-attempt-api.servic
 import {
   StudentAttemptResponse,
   parseStudentAttemptResponse,
-} from '../models/exam-attempt.model';
+} from '../../../../core/models/exam-attempt.model';
 import {
   ATTEMPT_RECOVERY_SCHEMA_VERSION,
   AttemptRecoveryRecord,
   parseAttemptRecoveryRecord,
-} from '../models/attempt-recovery.model';
+} from '../../../../core/models/attempt-recovery.model';
 import { AttemptRecoveryStorageService } from './attempt-recovery-storage.service';
 
 type AttemptRecoveryStatus =

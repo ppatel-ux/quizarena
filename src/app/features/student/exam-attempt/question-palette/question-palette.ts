@@ -1,6 +1,6 @@
 import { Component, input, output } from '@angular/core';
 
-import type { AttemptQuestionProgress } from '../models/exam-attempt.model';
+import type { AttemptQuestionProgress } from '../../../../core/models/exam-attempt.model';
 
 @Component({
   selector: 'app-question-palette',

@@ -13,14 +13,14 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom, Observable } from 'rxjs';
-import { AuthUser } from '../../../core/auth/models/auth.models';
+import { AuthUser } from '../../../core/models/auth.models';
 import { ApiError } from '../../../core/models/api-error.model';
 import { NotificationService } from '../../../core/services/notification.service';
-import { closeDialogOnDestroy } from '../../../shared/dialogs/page-dialog';
-import { ConfirmationDialogData } from '../../../shared/dialogs/confirmation-dialog.model';
-import { ConfirmationDialog } from '../../../shared/dialogs/confirmation-dialog';
-import { ClassSummary } from '../../../shared/models/class.model';
-import { ClassDetail, ClassesApiService, Student } from './classes-api.service';
+import { closeDialogOnDestroy } from '../../../core/dialogs/page-dialog';
+import { ConfirmationDialogData } from '../../../core/models/confirmation-dialog.model';
+import { ConfirmationDialog } from '../../../core/dialogs/confirmation-dialog';
+import { ClassDetail, ClassSummary, Student } from '../../../core/models/class.model';
+import { ClassesApiService } from './classes-api.service';
 
 @Component({
   selector: 'app-classes-page',

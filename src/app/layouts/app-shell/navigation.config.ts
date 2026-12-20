@@ -1,4 +1,4 @@
-import { UserRole } from '../../core/auth/models/auth.models';
+import { UserRole } from '../../core/models/auth.models';
 
 interface RoleNavigationItem {
   readonly label: string;

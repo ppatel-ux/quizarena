@@ -6,10 +6,10 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { finalize } from 'rxjs';
-import { AuthUser, UserRole } from '../../../core/auth/models/auth.models';
-import { ApiError } from '../../../core/models/api-error.model';
-import { ClassesApiService } from '../classes/classes-api.service';
-import { UsersApiService } from './users-api.service';
+import { AuthUser, UserRole } from '../../models/auth.models';
+import { ApiError } from '../../models/api-error.model';
+import { ClassesApiService } from '../../../features/admin/classes/classes-api.service';
+import { UsersApiService } from '../../../features/admin/users/users-api.service';
 
 @Component({
   selector: 'app-user-form-dialog',

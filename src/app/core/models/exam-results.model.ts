@@ -1,5 +1,5 @@
-import type { AuthUser } from '../../../../core/auth/models/auth.models';
-import type { PaginationMeta } from '../../../../shared/models/pagination.model';
+import type { AuthUser } from './auth.models';
+import type { PaginationMeta } from './pagination.model';
 
 export interface ExamStats {
   totalMarks: number;
