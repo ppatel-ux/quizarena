@@ -37,9 +37,9 @@ small {
   border: 1px solid var(--qa-color-border);
   border-radius: var(--qa-radius-lg);
   overflow: hidden;
+  background: var(--qa-color-surface);
 }
 .overview {
-  background: var(--qa-color-surface);
   padding: 20px;
   margin-bottom: 24px;
 }
@@ -86,7 +86,7 @@ table {
   text-align: left;
 }
 thead {
-  background: var(--qa-color-surface);
+  background: var(--qa-color-surface-raised);
 }
 th,
 td {
@@ -101,7 +101,7 @@ tbody th {
   white-space: normal;
 }
 strong {
-  color: var(--qa-color-primary);
+  color: var(--qa-color-success);
 }
 .failed {
   color: var(--qa-color-error);

@@ -1,16 +1,16 @@
 import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { outputToObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
+import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { debounceTime, finalize, Subscription } from 'rxjs';
+import { catchError, debounceTime, EMPTY, finalize, Subject, switchMap, takeUntil, tap } from 'rxjs';
 import { closeDialogOnDestroy } from '../../../core/dialogs/page-dialog';
 import { AnswerReviewDialog } from '../../../core/dialogs/answer-review-dialog/answer-review-dialog';
 import { ExamAttemptsPage, ExamStats, StudentAttempt } from '../../../core/models/exam-results.model';
@@ -38,9 +38,10 @@ export class ExamResultsPage {
   private readonly dialog = inject(MatDialog);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
-  private examRequest?: Subscription;
-  private statsRequest?: Subscription;
-  private rowsRequest?: Subscription;
+  private readonly examRequests = new Subject<void>();
+  private readonly statsRequests = new Subject<number | null>();
+  private readonly rowsRequests = new Subject<number | null>();
+  private readonly reviewDialogs = new Subject<MatDialogRef<AnswerReviewDialog, void>>();
 
   readonly exam = signal<TeacherExamSummary | null>(null);
   readonly stats = signal<ExamStats | null>(null);
@@ -67,6 +68,38 @@ export class ExamResultsPage {
   pageSize = 10;
 
   constructor() {
+    // Each stream cancels its previous request when a new request arrives.
+    this.statsRequests
+      .pipe(switchMap((id) => (id === null ? EMPTY : this.fetchStats(id))), takeUntilDestroyed())
+      .subscribe((stats) => this.stats.set(stats));
+    this.rowsRequests
+      .pipe(
+        switchMap((pageIndex) => (pageIndex === null ? EMPTY : this.fetchRows(pageIndex))),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+    this.examRequests
+      .pipe(switchMap(() => this.fetchExam()), takeUntilDestroyed())
+      .subscribe((exam) => {
+        if (exam.status !== 'published') {
+          this.error.set('Results are available once the exam is published.');
+          return;
+        }
+        this.exam.set(exam);
+        this.loadStats();
+        this.loadRows(0);
+      });
+    this.reviewDialogs
+      .pipe(
+        switchMap((dialog) =>
+          outputToObservable(dialog.componentInstance.resultChanged).pipe(takeUntil(dialog.afterClosed())),
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => {
+        this.loadRows();
+        this.loadStats();
+      });
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe(() => this.loadExam());
     this.filters.valueChanges
       .pipe(debounceTime(300), takeUntilDestroyed())
@@ -74,9 +107,13 @@ export class ExamResultsPage {
   }
 
   loadExam() {
-    this.examRequest?.unsubscribe();
-    this.statsRequest?.unsubscribe();
-    this.rowsRequest?.unsubscribe();
+    this.examRequests.next();
+  }
+
+  private fetchExam() {
+    // Cancel pending statistics and table requests when the exam changes.
+    this.statsRequests.next(null);
+    this.rowsRequests.next(null);
     this.exam.set(null);
     this.stats.set(null);
     this.attempts.set(null);
@@ -85,38 +122,33 @@ export class ExamResultsPage {
     const id = this.route.snapshot.paramMap.get('examId') ?? '';
     if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) {
       this.error.set('Invalid exam link.');
-      return;
+      return EMPTY;
     }
-    this.examRequest = this.api
+    return this.api
       .getExam(Number(id))
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (exam) => {
-          if (exam.status !== 'published') {
-            this.error.set('Results are available once the exam is published.');
-            return;
-          }
-          this.exam.set(exam);
-          this.loadStats();
-          this.loadRows(0);
-        },
-        error: (error: Error) => this.error.set(error.message || 'Could not load this exam.'),
-      });
+      .pipe(
+        catchError((error: Error) => {
+          this.error.set(error.message || 'Could not load this exam.');
+          return EMPTY;
+        }),
+      );
   }
 
   // Statistics cover the whole exam, independent of the current filters and page.
   loadStats() {
     const exam = this.exam();
     if (!exam) return;
-    this.statsRequest?.unsubscribe();
+    this.statsRequests.next(exam.id);
+  }
+
+  private fetchStats(examId: number) {
     this.statsError.set('');
-    this.statsRequest = this.api
-      .getStats(exam.id)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (stats) => this.stats.set(stats),
-        error: (error: Error) => this.statsError.set(error.message || 'Could not load statistics.'),
-      });
+    return this.api.getStats(examId).pipe(
+      catchError((error: Error) => {
+        this.statsError.set(error.message || 'Could not load statistics.');
+        return EMPTY;
+      }),
+    );
   }
 
   changePage(event: PageEvent) {
@@ -125,14 +157,17 @@ export class ExamResultsPage {
   }
 
   loadRows(pageIndex = this.pageIndex) {
+    if (this.exam()) this.rowsRequests.next(pageIndex);
+  }
+
+  private fetchRows(pageIndex: number) {
     const exam = this.exam();
-    if (!exam) return;
-    this.rowsRequest?.unsubscribe();
+    if (!exam) return EMPTY;
     this.pageIndex = pageIndex;
     this.rowsError.set('');
     this.loadingRows.set(true);
     const filters = this.filters.getRawValue();
-    this.rowsRequest = this.api
+    return this.api
       .getAttempts(exam.id, {
         ...filters,
         q: filters.q.trim(),
@@ -142,19 +177,19 @@ export class ExamResultsPage {
         order: this.sort.direction,
       })
       .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.loadingRows.set(false)),
-      )
-      .subscribe({
-        next: (response) => {
+        tap((response) => {
           this.attempts.set(response);
           // A final grade can remove the last student on a filtered page.
           if (pageIndex > 0 && !response.data.length) {
             this.loadRows(Math.max(0, response.meta.totalPages - 1));
           }
-        },
-        error: (error: Error) => this.rowsError.set(error.message || 'Could not load students.'),
-      });
+        }),
+        catchError((error: Error) => {
+          this.rowsError.set(error.message || 'Could not load students.');
+          return EMPTY;
+        }),
+        finalize(() => this.loadingRows.set(false)),
+      );
   }
 
   review(row: StudentAttempt) {
@@ -168,15 +203,7 @@ export class ExamResultsPage {
       }),
       this.destroyRef,
     );
-    const reviewSubscription = dialog.componentInstance.resultChanged.subscribe(() => {
-      this.loadRows();
-      this.loadStats();
-    });
-    const unregister = this.destroyRef.onDestroy(() => reviewSubscription.unsubscribe());
-    dialog.afterClosed().subscribe(() => {
-      reviewSubscription.unsubscribe();
-      unregister();
-    });
+    this.reviewDialogs.next(dialog);
   }
 
   duration(seconds: number | null) {

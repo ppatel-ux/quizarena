@@ -39,7 +39,10 @@
 
 .page-header button {
   flex: 0 0 auto;
-  min-height: 44px;
+}
+
+.page-header mat-spinner {
+  margin: auto;
 }
 
 .page-status,
@@ -131,11 +134,16 @@
   font-weight: 600;
 }
 
-.status-badge--available,
-.status-badge--completed {
+.status-badge--available {
   border-color: transparent;
   background: var(--qa-color-primary-container);
   color: var(--qa-color-on-primary-container);
+}
+
+.status-badge--completed {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--qa-color-success) 12%, transparent);
+  color: var(--qa-color-success);
 }
 
 .status-badge--closed {

@@ -25,7 +25,7 @@ import {
   getRoleDefaultRoute,
   getRolePathPrefix
 } from '../../core/routing/return-url';
-import { ThemeService } from '../../core/theme/theme.service';
+import { ThemeService } from '../../core/services/theme.service';
 import {
   ROLE_LABELS,
   ROLE_NAVIGATION
@@ -47,7 +47,7 @@ import {
 export class AppShell {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
-  private readonly breakpointObserver = inject(BreakpointObserver);
+  private readonly breakpointObserver = inject(BreakpointObserver);  // to observe the screen size and determine if the device is a handset or not
   private readonly themeService = inject(ThemeService);
 
   private readonly handsetQuery = '(max-width: 767px)';
@@ -69,20 +69,20 @@ export class AppShell {
     }
   );
   protected readonly sidenavMode = computed(
-    () => this.isHandset() ? 'over' : 'side'
+    () => this.isHandset() ? 'over' : 'side' // if the device is a handset, the sidenav will be in 'over' mode, otherwise it will be in 'side' mode
   );
   protected readonly sidenavOpened = computed(
-    () => !this.isHandset() || this.mobileNavigationOpen()
+    () => !this.isHandset() || this.mobileNavigationOpen() // if the device is not a handset, the sidenav will be opened, otherwise it will be opened only if the mobile navigation is open
   );
   protected readonly navigationItems = computed(() => {
     const user = this.currentUser();
 
-    return user ? ROLE_NAVIGATION[user.role] : [];
+    return user ? ROLE_NAVIGATION[user.role] : []; // if the user is logged in, return the navigation items for their role, otherwise return an empty array
   });
   protected readonly roleLabel = computed(() => {
     const user = this.currentUser();
 
-    return user ? ROLE_LABELS[user.role] : '';
+    return user ? ROLE_LABELS[user.role] : ''; // if the user is logged in, return the label for their role, otherwise return an empty string
   });
   protected readonly themeButtonText = computed(
     () => this.isDarkTheme() ? 'Light theme' : 'Dark theme'
@@ -93,6 +93,7 @@ export class AppShell {
   constructor() {
     effect(() => {
       const invalidation = this.auth.invalidationEvent();
+      // if the session was invalidated, check if the user is on a role route and redirect them to the login page
 
       if (invalidation) {
         if (this.isRoleRoute(this.router.url)) {

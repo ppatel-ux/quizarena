@@ -65,6 +65,9 @@ mat-panel-description {
 mat-panel-title {
   flex: 1;
 }
+mat-expansion-panel {
+  border: 1px solid var(--qa-color-border);
+}
 mat-panel-description {
   flex: 2;
   color: var(--qa-color-text);
@@ -74,7 +77,10 @@ mat-panel-description span {
   font-variant-numeric: tabular-nums;
 }
 .correct {
-  color: var(--qa-color-primary);
+  color: var(--qa-color-success);
+}
+.unanswered {
+  color: var(--qa-color-text-secondary);
 }
 .wrong {
   color: var(--qa-color-error);

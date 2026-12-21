@@ -1,11 +1,11 @@
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { catchError, EMPTY, Subject, switchMap, tap } from 'rxjs';
 import { ApiError } from '../../../core/models/api-error.model';
 import { AttemptQuestion } from '../../../core/models/question.models';
 import { QuestionRenderer } from '../exam-attempt/question-renderer/question-renderer';
@@ -28,8 +28,7 @@ import { ExamResult, ResultQuestion } from '../../../core/models/result.model';
 export class ResultsPage {
   private readonly route = inject(ActivatedRoute);
   private readonly api = inject(StudentExamAttemptApiService);
-  private readonly destroyRef = inject(DestroyRef);
-  private request?: Subscription;
+  private readonly loadRequests = new Subject<void>();
 
   readonly result = signal<ExamResult | null>(null);
   readonly error = signal('');
@@ -42,32 +41,37 @@ export class ResultsPage {
   };
 
   constructor() {
+    this.loadRequests
+      .pipe(switchMap(() => this.fetchResult()), takeUntilDestroyed())
+      .subscribe();
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe(() => this.load());
   }
 
   load() {
-    this.request?.unsubscribe();
+    this.loadRequests.next();
+  }
+
+  private fetchResult() {
     this.result.set(null);
     this.error.set('');
     const id = this.route.snapshot.paramMap.get('attemptId') ?? '';
     const attemptId = Number(id);
     if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(attemptId)) {
       this.error.set('This result link is invalid.');
-      return;
+      return EMPTY;
     }
 
-    this.request = this.api
+    return this.api
       .getResult(attemptId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (result) => {
+      .pipe(
+        tap((result) => {
           if (result?.attemptId !== attemptId || !Array.isArray(result.questions)) {
             this.error.set('The server returned an unexpected result.');
             return;
           }
           this.result.set(result);
-        },
-        error: (error: ApiError) => {
+        }),
+        catchError((error: ApiError) => {
           if (error.status === 403 || error.status === 404) {
             this.error.set('This result was not found or you do not have access to it.');
           } else if (error.code === 'RESULT_NOT_AVAILABLE') {
@@ -75,8 +79,9 @@ export class ResultsPage {
           } else {
             this.error.set(error.message || 'Could not load the result.');
           }
-        },
-      });
+          return EMPTY;
+        }),
+      );
   }
 
   duration(seconds: number) {

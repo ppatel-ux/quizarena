@@ -96,6 +96,7 @@ function positiveInteger(value: string | null): number | null {
     RouterLink,
   ],
   providers: [
+    // Services used in this component
     AttemptStateService,
     AttemptRecoveryService,
     AttemptRecoveryStorageService,
@@ -126,7 +127,7 @@ export class ExamAttemptPage implements CanDeactivateAware {
       return;
     }
     event.preventDefault();
-    event.returnValue = '';
+    event.returnValue = ''; 
   };
 
   constructor() {
@@ -313,6 +314,8 @@ export class ExamAttemptPage implements CanDeactivateAware {
         ? of(navigationResponse)
         : this.api.getAttempt(attemptId).pipe(map(parseStudentAttemptResponse));
 
+        // we have used switch map here because we want to cancel any previous request if a new one comes in, and only care about the latest one.
+        //  This is important in case the user navigates to a different attempt before the previous one has finished loading.
     return response$.pipe(
       switchMap((response) => {
         if (!response) {
@@ -324,23 +327,25 @@ export class ExamAttemptPage implements CanDeactivateAware {
           return EMPTY;
         }
 
-        this.attemptState.initializeAttempt(response);
-        this.examTimer.start(response);
+        this.attemptState.initializeAttempt(response); // initialize the attempt state with the response data
+        this.examTimer.start(response); // start the exam timer with the response data
         const userId = this.auth.currentUser()?.id;
         if (userId === undefined) {
           return of(response);
         }
 
-        return from(this.recovery.initialize(userId, response.id)).pipe(
+        return from(this.recovery.initialize(userId, response.id)).pipe( 
+          //retrieves any locally saved answers from IndexedDB using the student ID and attempt ID.
           tap(() => {
-            this.submission.activate(response.id);
-            this.updateBeforeUnloadListener();
+            this.submission.activate(response.id); // activates the submission service for the current attempt, allowing the student to submit their answers.
+            this.updateBeforeUnloadListener(); // sets up a listener for the browser's beforeunload event to warn the user if they try to leave the page with unsaved changes.
           }),
           map(() => response),
         );
       }),
       catchError((error: unknown) => {
-        this.attemptState.failInitialization(this.getInitializationError(error));
+        this.attemptState.failInitialization(this.getInitializationError(error)); 
+        // if an error occurs during the initialization process, it sets the initialization error state with a user-friendly message based on the type of error encountered.
         return EMPTY;
       }),
     );

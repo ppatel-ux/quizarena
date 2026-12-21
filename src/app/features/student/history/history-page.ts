@@ -6,8 +6,7 @@ import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { RouterLink } from '@angular/router';
-import { finalize } from 'rxjs';
-import { ApiError } from '../../../core/models/api-error.model';
+import { firstValueFrom } from 'rxjs';
 import { ExamHistoryResponse } from '../../../core/models/assigned-exams.model';
 import { AssignedExamsApiService } from '../assigned-exams/assigned-exams-api.service';
 
@@ -51,24 +50,27 @@ export class HistoryPage {
     this.load();
   }
 
-  load() {
+  async load() {
     if (this.loading()) return;
     this.loading.set(true);
     this.error.set('');
-    this.api
-      .getHistory({
-        page: this.pageIndex + 1,
-        limit: this.pageSize,
-        sort: this.sort.active,
-        order: this.sort.direction,
-      })
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.loading.set(false)),
-      )
-      .subscribe({
-        next: (response) => this.history.set(response),
-        error: (error: ApiError) => this.error.set(error.message || 'Could not load exam history.'),
-      });
+    try {
+      const response = await firstValueFrom(
+        this.api.getHistory({
+          page: this.pageIndex + 1, // material paginator uses 0-based index, but the API expects 1-based index
+          limit: this.pageSize, // the number of items per page
+          sort: this.sort.active, // the field to sort by
+          order: this.sort.direction, // the sort direction (asc or desc), default is desc
+        }).pipe(takeUntilDestroyed(this.destroyRef)),
+        { defaultValue: undefined },
+      );
+      if (response && !this.destroyRef.destroyed) this.history.set(response);
+    } catch (error) {
+      if (!this.destroyRef.destroyed) {
+        this.error.set((error instanceof Error && error.message) || 'Could not load exam history.');
+      }
+    } finally {
+      this.loading.set(false);
+    }
   }
 }

@@ -6,16 +6,17 @@
     </div>
 
     <button
-      mat-stroked-button
+      mat-icon-button
       type="button"
       aria-label="Refresh assigned exams"
+      title="Refresh assigned exams"
       [disabled]="isLoading()"
       (click)="refresh()"
     >
       @if (isLoading()) {
         <mat-spinner [diameter]="18" aria-label="Refreshing exams" />
       } @else {
-        Refresh
+        <span class="refresh-icon" aria-hidden="true"></span>
       }
     </button>
   </header>

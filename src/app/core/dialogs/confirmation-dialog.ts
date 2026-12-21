@@ -14,7 +14,7 @@ import type { ConfirmationDialogData } from '../models/confirmation-dialog.model
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button type="button" [mat-dialog-close]="false">Cancel</button>
-      <button mat-flat-button color="primary" type="button" [mat-dialog-close]="true">
+      <button mat-flat-button [class.danger-action]="data.destructive" type="button" [mat-dialog-close]="true">
         {{ data.confirmLabel }}
       </button>
     </mat-dialog-actions>

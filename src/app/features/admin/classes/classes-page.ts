@@ -144,6 +144,7 @@ export class ClassesPage {
       'Save teachers',
       message,
       this.api.assignTeachers(group.id, ids),
+      !ids.length,
     );
   }
 
@@ -163,6 +164,7 @@ export class ClassesPage {
       'Remove student',
       'Remove ' + student.name + ' from ' + group.name + '?',
       this.api.removeStudent(group.id, student.id),
+      true,
     );
     if (saved)
       this.available.update((items) =>
@@ -170,10 +172,10 @@ export class ClassesPage {
       );
   }
 
-  private async confirm(action: string, message: string, request: Observable<ClassDetail>) {
+  private async confirm(action: string, message: string, request: Observable<ClassDetail>, destructive = false) {
     const dialog = closeDialogOnDestroy(
       this.dialog.open<ConfirmationDialog, ConfirmationDialogData, boolean>(ConfirmationDialog, {
-        data: { title: action, message, confirmLabel: action },
+        data: { title: action, message, confirmLabel: action, destructive },
       }),
       this.destroyRef,
     );

@@ -11,7 +11,9 @@
         <input matInput formControlName="name" autocomplete="off" required />
         <mat-error>{{ name.getError('server') || 'Enter 2 to 40 characters.' }}</mat-error>
       </mat-form-field>
-      <button mat-flat-button type="submit" [disabled]="busy() || !!error()">Create class</button>
+      <button mat-flat-button class="add-action" type="submit" [disabled]="busy() || !!error()">
+        <span class="add-label">Create class</span>
+      </button>
     </form>
 
     @if (error()) {
@@ -78,8 +80,8 @@
                   }
                 </mat-select>
               </mat-form-field>
-              <button mat-flat-button [disabled]="!student.value" (click)="addStudent(group)">
-                Add student
+              <button mat-flat-button class="add-action" [disabled]="!student.value" (click)="addStudent(group)">
+                <span class="add-label">Add student</span>
               </button>
             </div>
           } @else {
@@ -97,6 +99,7 @@
                 </div>
                 <button
                   mat-button
+                  class="danger-action"
                   (click)="removeStudent(group, member)"
                   [attr.aria-label]="'Remove ' + member.name"
                 >

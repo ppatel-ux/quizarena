@@ -7,7 +7,6 @@
   gap: var(--qa-space-lg);
   max-width: 1600px;
   margin: 0 auto;
-  padding: clamp(16px, 3vw, 32px);
   color: var(--qa-color-text);
 }
 
@@ -20,7 +19,7 @@
 
 .page-header h1 {
   margin: 0;
-  font: var(--qa-font-headline);
+  font: var(--qa-font-heading);
 }
 
 .eyebrow {
@@ -65,6 +64,7 @@ table {
 
 th {
   color: var(--qa-color-text-secondary);
+  background: var(--qa-color-surface-raised);
   white-space: nowrap;
 }
 
@@ -78,9 +78,14 @@ td {
   text-decoration: none;
 }
 
-.exam-title:hover,
 .exam-title:focus-visible {
   text-decoration: underline;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .exam-title:hover {
+    text-decoration: underline;
+  }
 }
 
 .status,
@@ -156,7 +161,7 @@ td {
   clip-path: inset(50%);
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1000px) {
   .filters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

@@ -178,9 +178,9 @@ app-question-navigator {
 }
 
 .review-button[aria-pressed='true'] {
-  background: #bf2431;
-  border-color: #bf2431;
-  color: white;
+  background: var(--qa-color-error);
+  border-color: var(--qa-color-error);
+  color: var(--qa-color-on-error);
 }
 
 .exam-layout,

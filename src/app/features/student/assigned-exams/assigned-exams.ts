@@ -102,6 +102,9 @@ export class AssignedExams {
       return 0;
     }
 
+    // The estimated server time is calculated by taking the server time at the moment of receiving the response 
+    // and adding the elapsed time since that moment, based on the local clock. 
+    // This provides an approximation of the current server time without needing to make additional requests to the server.
     return anchor.serverTimeMs + Math.max(0, this._clockTick() - anchor.receivedAtWallMs);
   });
 

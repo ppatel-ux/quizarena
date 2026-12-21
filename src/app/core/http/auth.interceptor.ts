@@ -9,14 +9,9 @@ import { API_BASE_URL } from './api-base-url.token';
 
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const apiBaseUrl = inject(API_BASE_URL);
-  const document = inject(DOCUMENT);
-  const endpoint = getApiEndpointPath(
-    request.url,
-    apiBaseUrl,
-    document.baseURI
-  );
+  const baseUrl = inject(DOCUMENT).baseURI;
 
-  if (endpoint === null || isPublicEndpoint(endpoint)) {
+  if (!isProtectedApiRequest(request.url, apiBaseUrl, baseUrl)) {
     return next(request);
   }
 
@@ -47,49 +42,22 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   );
 };
 
-function getApiEndpointPath(
+function isProtectedApiRequest(
   requestUrl: string,
   apiBaseUrl: string,
-  documentBaseUrl: string
-): string | null {
-  const apiUrl = new URL(apiBaseUrl, documentBaseUrl);
-  const request = new URL(requestUrl, documentBaseUrl);
+  baseUrl: string
+): boolean {
+  const api = new URL(apiBaseUrl, baseUrl);
+  const request = new URL(requestUrl, baseUrl);
+  const apiPath = api.pathname.replace(/\/+$/, '');
+  const requestPath = request.pathname.replace(/\/+$/, '');
 
-  if (request.origin !== apiUrl.origin) {
-    return null;
-  }
+  // The token belongs only to the configured API origin and path.
+  const belongsToApi = request.origin === api.origin &&
+    (requestPath === apiPath || requestPath.startsWith(`${apiPath}/`));
 
-  const apiPath = normalizePath(apiUrl.pathname);
-  const requestPath = normalizePath(request.pathname);
+  if (!belongsToApi) return false;
 
-  if (apiPath === '/') {
-    return requestPath.slice(1);
-  }
-
-  if (requestPath === apiPath) {
-    return '';
-  }
-
-  return requestPath.startsWith(`${apiPath}/`)
-    ? requestPath.slice(apiPath.length + 1)
-    : null;
-}
-
-function normalizePath(path: string): string {
-  const withoutTrailingSlashes = path.replace(/\/+$/, '');
-
-  return withoutTrailingSlashes || '/';
-}
-
-function isPublicEndpoint(endpoint: string): boolean {
-  const segments = endpoint.split('/').filter(Boolean);
-
-  return (
-    (segments.length === 1 && segments[0] === 'health') ||
-    (
-      segments.length === 2 &&
-      segments[0] === 'auth' &&
-      segments[1] === 'login'
-    )
-  );
+  const endpoint = requestPath.slice(apiPath.length).replace(/\/+/g, '/');
+  return endpoint !== '/auth/login' && endpoint !== '/health';
 }

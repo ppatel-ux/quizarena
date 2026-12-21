@@ -131,8 +131,8 @@
                 {{ form.controls.type.value === 'single' ? 'Select exactly one correct option.' : 'Select one or more correct options.' }}
               </p>
             </div>
-            <button mat-stroked-button type="button" (click)="addOption()" [disabled]="options.length >= 6">
-              Add option
+            <button mat-stroked-button class="add-action" type="button" (click)="addOption()" [disabled]="options.length >= 6">
+              <span class="add-label">Add option</span>
             </button>
           </div>
 
@@ -150,6 +150,7 @@
               </mat-checkbox>
               <button
                 mat-button
+                class="danger-action"
                 type="button"
                 (click)="removeOption(index)"
                 [disabled]="options.length <= 2"
@@ -199,11 +200,12 @@
             </div>
             <button
               mat-stroked-button
+              class="add-action"
               type="button"
               (click)="addAcceptedAnswer()"
               [disabled]="acceptedAnswers.length >= 10"
             >
-              Add answer
+              <span class="add-label">Add answer</span>
             </button>
           </div>
 
@@ -216,6 +218,7 @@
                 </mat-form-field>
                 <button
                   mat-button
+                  class="danger-action"
                   type="button"
                   (click)="removeAcceptedAnswer(index)"
                   [disabled]="acceptedAnswers.length <= 1"
@@ -267,17 +270,20 @@
       }
 
       <footer class="form-actions">
-        <button mat-button type="button" (click)="cancel()">Cancel</button>
+        <button mat-button class="danger-action" type="button" (click)="cancel()">Cancel</button>
         <button
           mat-flat-button
+          [class.add-action]="!isEditing()"
           color="primary"
           type="submit"
           [disabled]="isSaving() || isReconciling() || subjectsLoading() || !subjects().length"
         >
           @if (isSaving()) {
             Saving…
+          } @else if (isEditing()) {
+            Save changes
           } @else {
-            {{ isEditing() ? 'Save changes' : 'Create question' }}
+            <span class="add-label">Create question</span>
           }
         </button>
       </footer>

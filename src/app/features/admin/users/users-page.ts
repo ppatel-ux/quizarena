@@ -9,7 +9,7 @@ import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSortModule, Sort } from '@angular/material/sort';
-import { debounceTime, finalize, Subscription } from 'rxjs';
+import { catchError, debounceTime, EMPTY, finalize, firstValueFrom, Subject, switchMap } from 'rxjs';
 import { AuthUser, UserRole } from '../../../core/models/auth.models';
 import { ApiError } from '../../../core/models/api-error.model';
 import { NotificationService } from '../../../core/services/notification.service';
@@ -40,7 +40,7 @@ export class UsersPage {
   private readonly dialog = inject(MatDialog);
   private readonly notifications = inject(NotificationService);
   private readonly destroyRef = inject(DestroyRef);
-  private request?: Subscription;
+  private readonly loadRequests = new Subject<number>();
 
   readonly search = new FormControl('', { nonNullable: true });
   readonly role = new FormControl('', { nonNullable: true });
@@ -55,6 +55,13 @@ export class UsersPage {
   pageSize = 10;
 
   constructor() {
+    // A newer search or page request cancels the previous request.
+    this.loadRequests
+      .pipe(switchMap((pageIndex) => this.fetchUsers(pageIndex)), takeUntilDestroyed())
+      .subscribe((response) => {
+        this.users.set(response.data);
+        this.total.set(response.meta.total);
+      });
     this.search.valueChanges
       .pipe(debounceTime(300), takeUntilDestroyed())
       .subscribe(() => this.load(0));
@@ -68,12 +75,14 @@ export class UsersPage {
   }
 
   load(pageIndex = this.pageIndex) {
-    // Ignore older results when filters change before a request finishes.
-    this.request?.unsubscribe();
+    this.loadRequests.next(pageIndex);
+  }
+
+  private fetchUsers(pageIndex: number) {
     this.pageIndex = pageIndex;
     this.loading.set(true);
     this.error.set('');
-    this.request = this.api
+    return this.api
       .list({
         q: this.search.value.trim(),
         role: this.role.value,
@@ -83,66 +92,68 @@ export class UsersPage {
         limit: this.pageSize,
       })
       .pipe(
-        takeUntilDestroyed(this.destroyRef),
+        catchError((error: ApiError) => {
+          this.error.set(error.message || 'Unable to load users.');
+          return EMPTY;
+        }),
         finalize(() => this.loading.set(false)),
-      )
-      .subscribe({
-        next: (response) => {
-          this.users.set(response.data);
-          this.total.set(response.meta.total);
-        },
-        error: (error: ApiError) => this.error.set(error.message || 'Unable to load users.'),
-      });
+      );
   }
 
-  openForm(user: AuthUser | null = null) {
-    closeDialogOnDestroy(
+  async openForm(user: AuthUser | null = null) {
+    const dialog = closeDialogOnDestroy(
       this.dialog.open<UserFormDialog, AuthUser | null, boolean>(UserFormDialog, {
         data: user, width: '460px', maxWidth: '94vw',
       }),
       this.destroyRef,
-    ).afterClosed()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((saved) => {
-        if (!saved) return;
-        this.notifications.success(user ? 'User updated.' : 'User added.');
-        this.load(user ? this.pageIndex : 0);
-      });
+    );
+    const saved = await firstValueFrom(
+      dialog.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)),
+      { defaultValue: false },
+    );
+    if (!saved || this.destroyRef.destroyed) return;
+    this.notifications.success(user ? 'User updated.' : 'User added.');
+    this.load(user ? this.pageIndex : 0);
   }
 
-  confirmStatus(user: AuthUser) {
+  async confirmStatus(user: AuthUser) {
     const action = user.active ? 'Deactivate' : 'Reactivate';
-    closeDialogOnDestroy(
+    const dialog = closeDialogOnDestroy(
       this.dialog.open<ConfirmationDialog, ConfirmationDialogData, boolean>(ConfirmationDialog, {
         data: {
           title: action + ' user?',
           message: action + ' ' + user.name + ' (' + user.email + ')?',
           confirmLabel: action,
+          destructive: user.active,
         },
       }),
       this.destroyRef,
-    ).afterClosed()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((confirmed) => {
-        if (confirmed) this.changeStatus(user);
-      });
+    );
+    const confirmed = await firstValueFrom(
+      dialog.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)),
+      { defaultValue: false },
+    );
+    if (confirmed && !this.destroyRef.destroyed) await this.changeStatus(user);
   }
 
-  private changeStatus(user: AuthUser) {
+  private async changeStatus(user: AuthUser) {
     this.changingStatus.set(true);
-    this.api
-      .changeStatus(user)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.changingStatus.set(false)),
-      )
-      .subscribe({
-        next: (updated) => {
-          this.notifications.success(updated.active ? 'User reactivated.' : 'User deactivated.');
-          this.load();
-        },
-        error: (error: ApiError) =>
-          this.notifications.error(error.message || 'Unable to change account status.'),
-      });
+    try {
+      const updated = await firstValueFrom(
+        this.api.changeStatus(user).pipe(takeUntilDestroyed(this.destroyRef)),
+        { defaultValue: undefined },
+      );
+      if (!updated || this.destroyRef.destroyed) return;
+      this.notifications.success(updated.active ? 'User reactivated.' : 'User deactivated.');
+      this.load();
+    } catch (error) {
+      if (!this.destroyRef.destroyed) {
+        this.notifications.error(
+          (error instanceof Error && error.message) || 'Unable to change account status.',
+        );
+      }
+    } finally {
+      this.changingStatus.set(false);
+    }
   }
 }

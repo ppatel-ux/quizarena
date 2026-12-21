@@ -14,6 +14,7 @@ h1 {
   border: 1px solid var(--qa-color-border);
   border-radius: var(--qa-radius-lg);
   overflow: hidden;
+  background: var(--qa-color-surface);
 }
 
 .message {
@@ -29,7 +30,7 @@ table {
   text-align: left;
 }
 thead {
-  background: var(--qa-color-surface);
+  background: var(--qa-color-surface-raised);
 }
 th,
 td {
@@ -50,8 +51,8 @@ span {
   font-weight: 500;
 }
 .passed {
-  background: var(--qa-color-primary-container);
-  color: var(--qa-color-on-primary-container);
+  background: color-mix(in srgb, var(--qa-color-success) 12%, transparent);
+  color: var(--qa-color-success);
 }
 .failed {
   background: var(--qa-color-error-container);
