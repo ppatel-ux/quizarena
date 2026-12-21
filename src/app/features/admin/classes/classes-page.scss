@@ -83,8 +83,10 @@ nav button {
   border: 0;
   border-radius: var(--qa-radius-md);
 }
-nav button:hover {
-  background: var(--qa-color-surface-raised);
+@media (hover: hover) and (pointer: fine) {
+  nav button:hover {
+    background: var(--qa-color-surface-raised);
+  }
 }
 nav button[aria-current] {
   background: var(--qa-color-primary-container);

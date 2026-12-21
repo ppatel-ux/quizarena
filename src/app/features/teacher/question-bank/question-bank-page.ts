@@ -513,6 +513,7 @@ export class QuestionBankPage {
           message:
             'Archived questions stay in existing exams but cannot be added to new exams. You can restore this question later.',
           confirmLabel: 'Archive',
+          destructive: true,
         };
       case 'unarchive':
         return {
@@ -525,6 +526,7 @@ export class QuestionBankPage {
           title: 'Delete question?',
           message: `Delete "${question.text}" permanently? Draft exams that reference it will have it removed. This cannot be undone.`,
           confirmLabel: 'Delete',
+          destructive: true,
         };
     }
   }

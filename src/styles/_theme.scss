@@ -10,6 +10,69 @@ html {
       brand-family: (Arial, sans-serif)
     ),
     density: 0
+  ), (
+    // Each color defines its light and dark theme values.
+    primary: light-dark(#246965, #71c3b6),
+    on-primary: light-dark(#ffffff, #153832),
+    primary-container: light-dark(#c9e0dc, #294941),
+    on-primary-container: light-dark(#1b514c, #d3f0e9),
+    primary-fixed: #c9e0dc,
+    primary-fixed-dim: #71c3b6,
+    on-primary-fixed: #153832,
+    on-primary-fixed-variant: #1b514c,
+    secondary: light-dark(#53656c, #b4c5ca),
+    on-secondary: light-dark(#ffffff, #293b40),
+    secondary-container: light-dark(#dce5e7, #35494e),
+    on-secondary-container: light-dark(#344b51, #dce8eb),
+    secondary-fixed: #dce5e7,
+    secondary-fixed-dim: #b4c5ca,
+    on-secondary-fixed: #293b40,
+    on-secondary-fixed-variant: #344b51,
+
+    // Neutral surfaces, borders and text.
+    background: light-dark(#e2e6eb, #14171a),
+    on-background: light-dark(#242b32, #edf0f3),
+    surface: light-dark(#e2e6eb, #14171a),
+    surface-container-lowest: light-dark(#f7f9fa, #101214),
+    surface-container-low: light-dark(#d4dbe2, #20252a),
+    surface-container: light-dark(#f3f5f7, #2b3137),
+    surface-container-high: light-dark(#e2e7ec, #373e46),
+    surface-container-highest: light-dark(#d5dce3, #434c55),
+    surface-dim: light-dark(#d4dbe2, #14171a),
+    surface-bright: light-dark(#f7f9fa, #454e57),
+    surface-variant: light-dark(#d5dce3, #434c55),
+    surface-tint: light-dark(#246965, #71c3b6),
+    on-surface: light-dark(#242b32, #edf0f3),
+    on-surface-variant: light-dark(#4d5863, #b9c1ca),
+    outline: light-dark(#717e89, #8d99a4),
+    outline-variant: light-dark(#b8c2cb, #505c67),
+    inverse-surface: light-dark(#2b3137, #edf0f3),
+    inverse-on-surface: light-dark(#edf0f3, #2b3137),
+    inverse-primary: light-dark(#71c3b6, #246965),
+    neutral10: #242b32,
+    neutral-variant20: #373e46,
+
+    // Warning and destructive actions use muted amber and red.
+    tertiary: light-dark(#8c621c, #e5c07c),
+    on-tertiary: light-dark(#ffffff, #3d2b08),
+    tertiary-container: light-dark(#fff1d5, #473821),
+    on-tertiary-container: light-dark(#745014, #f8e1b3),
+    tertiary-fixed: #fff1d5,
+    tertiary-fixed-dim: #e5c07c,
+    on-tertiary-fixed: #3d2b08,
+    on-tertiary-fixed-variant: #745014,
+    error: light-dark(#b43b45, #f2a1a8),
+    on-error: light-dark(#ffffff, #541b24),
+    error-container: light-dark(#fbe9eb, #49252d),
+    on-error-container: light-dark(#8b2933, #ffd9de)
+  ));
+
+  @include mat.dialog-overrides((
+    container-color: var(--qa-color-surface)
+  ));
+
+  @include mat.expansion-overrides((
+    container-background-color: var(--qa-color-surface)
   ));
 }
 
@@ -19,6 +82,51 @@ html[data-theme='light'] {
 
 html[data-theme='dark'] {
   color-scheme: dark;
+}
+
+.add-action {
+  flex-shrink: 0;
+  @include mat.button-overrides((
+    filled-container-shape: var(--qa-radius-md),
+    filled-container-height: 44px,
+    filled-horizontal-padding: 16px,
+    filled-label-text-weight: 600,
+    filled-label-text-tracking: 0,
+    outlined-container-shape: var(--qa-radius-md),
+    outlined-container-height: 44px,
+    outlined-horizontal-padding: 14px,
+    outlined-label-text-weight: 600,
+    outlined-label-text-tracking: 0,
+    outlined-outline-color: var(--qa-color-border)
+  ));
+}
+
+.add-action[mat-flat-button]:not(:disabled):not([aria-disabled='true']) {
+  box-shadow: 0 2px 4px rgb(0 0 0 / 12%);
+}
+
+.danger-action {
+  @include mat.button-overrides((
+    text-label-text-color: var(--qa-color-error),
+    text-state-layer-color: var(--qa-color-error),
+    text-ripple-color: color-mix(in srgb, var(--qa-color-error) 12%, transparent),
+    filled-container-color: var(--qa-color-error),
+    filled-label-text-color: var(--qa-color-on-error),
+    filled-state-layer-color: var(--qa-color-on-error),
+    filled-ripple-color: color-mix(in srgb, var(--qa-color-on-error) 12%, transparent),
+    outlined-label-text-color: var(--qa-color-error),
+    outlined-state-layer-color: var(--qa-color-error),
+    outlined-outline-color: color-mix(in srgb, var(--qa-color-error) 40%, var(--qa-color-border)),
+    outlined-ripple-color: color-mix(in srgb, var(--qa-color-error) 12%, transparent)
+  ));
+}
+
+mat-dialog-actions button[mat-button]:not(.danger-action) {
+  @include mat.button-overrides((
+    text-label-text-color: var(--qa-color-text-secondary),
+    text-state-layer-color: var(--qa-color-text-secondary),
+    text-ripple-color: color-mix(in srgb, var(--qa-color-text-secondary) 12%, transparent)
+  ));
 }
 
 .qa-notification-snackbar {

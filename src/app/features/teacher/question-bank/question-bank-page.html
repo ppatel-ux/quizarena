@@ -7,11 +7,12 @@
     </div>
     <a
       mat-flat-button
+      class="add-action"
       color="primary"
       routerLink="/teacher/question-bank/new"
       [queryParams]="listQueryParams()"
     >
-      Create question
+      <span class="add-label">Create question</span>
     </a>
   </header>
 
@@ -189,6 +190,7 @@
             @if (question.status === 'active') {
               <button
                 mat-button
+                class="danger-action"
                 type="button"
                 (click)="confirmQuestionAction('archive', question)"
                 [disabled]="activeAction() !== null || actionUncertain() !== null"
@@ -207,6 +209,7 @@
             }
             <button
               mat-button
+              class="danger-action"
               type="button"
               (click)="confirmQuestionAction('delete', question)"
               [disabled]="

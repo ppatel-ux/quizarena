@@ -118,6 +118,7 @@ export class UsersPage {
           title: action + ' user?',
           message: action + ' ' + user.name + ' (' + user.email + ')?',
           confirmLabel: action,
+          destructive: user.active,
         },
       }),
       this.destroyRef,

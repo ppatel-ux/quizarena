@@ -55,18 +55,23 @@ button {
 }
 
 .answered {
-  background: #137341;
-  border-color: #137341;
-  color: white;
+  background: var(--qa-color-success);
+  border-color: var(--qa-color-success);
+  color: var(--qa-color-on-success);
 }
 
 .review {
-  background: #bf2431;
-  border-color: #bf2431;
-  color: white;
+  background: var(--qa-color-error);
+  border-color: var(--qa-color-error);
+  color: var(--qa-color-on-error);
 }
 
-button:hover,
 button:focus-visible {
   box-shadow: inset 0 0 0 2px currentColor;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button:hover {
+    box-shadow: inset 0 0 0 2px currentColor;
+  }
 }

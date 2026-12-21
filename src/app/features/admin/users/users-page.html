@@ -4,7 +4,9 @@
       <p>Admin workspace</p>
       <h1 id="users-title">Users</h1>
     </div>
-    <button mat-flat-button (click)="openForm()" [disabled]="changingStatus()">Add user</button>
+    <button mat-flat-button class="add-action" (click)="openForm()" [disabled]="changingStatus()">
+      <span class="add-label">Add user</span>
+    </button>
   </header>
 
   <div class="filters">
@@ -62,29 +64,39 @@
                 <td>{{ user.className || '—' }}</td>
                 <td>{{ user.createdAt | date: 'mediumDate' }}</td>
                 <td>
-                  <span [class.active]="user.active">{{
+                  <span class="account-status" [class.active]="user.active">{{
                     user.active ? 'Active' : 'Inactive'
                   }}</span>
                 </td>
                 <td>
-                  <button
-                    mat-button
-                    [disabled]="loading() || changingStatus()"
-                    (click)="openForm(user)"
-                    [attr.aria-label]="'Edit ' + user.name"
-                  >
-                    Edit
-                  </button>
-                  @if (user.role !== 'admin' || !user.active) {
+                  <div class="user-actions">
                     <button
-                      mat-button
+                      mat-icon-button
+                      type="button"
+                      class="edit-action"
                       [disabled]="loading() || changingStatus()"
-                      (click)="confirmStatus(user)"
-                      [attr.aria-label]="(user.active ? 'Deactivate ' : 'Reactivate ') + user.name"
+                      (click)="openForm(user)"
+                      [attr.aria-label]="'Edit ' + user.name"
+                      [title]="'Edit ' + user.name"
                     >
-                      {{ user.active ? 'Deactivate' : 'Reactivate' }}
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M16 3a2.8 2.8 0 0 1 4 4L9 18l-5 1 1-5L16 3Z M14 5l5 5" />
+                      </svg>
                     </button>
-                  }
+                    @if (user.role !== 'admin' || !user.active) {
+                      <button
+                        mat-stroked-button
+                        type="button"
+                        class="status-action"
+                        [class.danger-action]="user.active"
+                        [disabled]="loading() || changingStatus()"
+                        (click)="confirmStatus(user)"
+                        [attr.aria-label]="(user.active ? 'Deactivate ' : 'Reactivate ') + user.name"
+                      >
+                        {{ user.active ? 'Deactivate' : 'Reactivate' }}
+                      </button>
+                    }
+                  </div>
                 </td>
               </tr>
             } @empty {

@@ -17,3 +17,39 @@ body {
 *::after {
   box-sizing: border-box;
 }
+
+.add-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.add-label::before {
+  content: '';
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  background-color: currentColor;
+  mask: url('/icons/plus.svg') center / contain no-repeat;
+}
+
+.refresh-icon {
+  display: block;
+  width: 24px;
+  height: 24px;
+  margin: auto;
+  background-color: currentColor;
+  mask: url('/icons/refresh.svg') center / contain no-repeat;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button:is([mat-flat-button], [mat-stroked-button], [mat-icon-button]) {
+    transition: scale 100ms var(--qa-ease-out);
+  }
+
+  button:is([mat-flat-button], [mat-stroked-button], [mat-icon-button]):active:not(:disabled):not(:focus-visible):not([aria-disabled='true']) {
+    scale: 0.97;
+    transition-duration: 160ms;
+  }
+}

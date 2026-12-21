@@ -7,7 +7,6 @@
   gap: var(--qa-space-lg);
   max-width: 1000px;
   margin: 0 auto;
-  padding: clamp(16px, 3vw, 32px);
   color: var(--qa-color-text);
 }
 
@@ -20,7 +19,7 @@
 
 .page-header h1 {
   margin: 0;
-  font: var(--qa-font-headline);
+  font: var(--qa-font-heading);
 }
 
 .eyebrow {

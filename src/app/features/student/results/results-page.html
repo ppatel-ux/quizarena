@@ -42,7 +42,9 @@
           {{ exam.pendingReviewCount === 1 ? 'answer needs' : 'answers need' }} teacher review. Your
           score may change.
         </p>
-        <button mat-button (click)="load()">Refresh result</button>
+        <button mat-icon-button type="button" aria-label="Refresh result" title="Refresh result" (click)="load()">
+          <span class="refresh-icon" aria-hidden="true"></span>
+        </button>
       </div>
     }
   </section>
@@ -70,7 +72,7 @@
               @for (answer of answers(item, 'student'); track $index) {
                 <p>{{ answer }}</p>
               } @empty {
-                <p>Unanswered</p>
+                <p class="unanswered">Unanswered</p>
               }
             </div>
             <div>

@@ -37,7 +37,7 @@
   height: 64px;
   padding-inline: var(--qa-space-lg);
   border-bottom: 1px solid var(--qa-color-border);
-  background: var(--qa-color-surface);
+  background: var(--qa-color-shell);
   color: var(--qa-color-text);
 }
 
@@ -57,6 +57,11 @@
   flex: 1 1 auto;
 }
 
+.toolbar-icon-button svg {
+  display: block;
+  margin: auto;
+}
+
 .app-sidenav-container {
   flex: 1 1 auto;
   width: 100%;
@@ -71,7 +76,7 @@
   max-width: calc(100vw - 56px);
   padding: var(--qa-space-md);
   border-right: 1px solid var(--qa-color-border);
-  background: var(--qa-color-surface);
+  background: var(--qa-color-shell);
   color: var(--qa-color-text);
 }
 

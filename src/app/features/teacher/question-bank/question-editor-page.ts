@@ -323,6 +323,7 @@ export class QuestionEditorPage implements CanDeactivateAware {
       title: 'Leave without saving?',
       message: 'Your question changes have not been saved. Leave this page and discard them?',
       confirmLabel: 'Leave page',
+      destructive: true,
     });
     effect(() => {
       this.hasUnsavedChanges();

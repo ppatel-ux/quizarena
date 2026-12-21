@@ -1,3 +1,5 @@
+@use '@angular/material' as mat;
+
 :host {
   display: block;
   max-width: 1200px;
@@ -40,6 +42,7 @@ mat-form-field:first-child {
   overflow: hidden;
   border: 1px solid var(--qa-color-border);
   border-radius: var(--qa-radius-lg);
+  background: var(--qa-color-surface);
 }
 .scroll {
   overflow-x: auto;
@@ -55,10 +58,11 @@ td {
   border-bottom: 1px solid var(--qa-color-border);
 }
 thead {
-  background: var(--qa-color-surface);
+  background: var(--qa-color-surface-raised);
 }
 thead th {
   padding-block: 16px;
+  color: var(--qa-color-text-secondary);
 }
 td:nth-child(2),
 tbody th {
@@ -68,14 +72,69 @@ tbody th {
 td:nth-child(n + 3) {
   white-space: nowrap;
 }
-span {
-  padding: 4px 10px;
-  border-radius: 16px;
+.account-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  color: var(--qa-color-text-secondary);
   background: var(--qa-color-surface-raised);
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
-.active {
-  background: var(--qa-color-primary-container);
-  color: var(--qa-color-on-primary-container);
+.account-status.active {
+  background: color-mix(in srgb, var(--qa-color-success) 12%, transparent);
+  color: var(--qa-color-success);
+}
+.account-status::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.user-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.edit-action {
+  border: 1px solid var(--qa-color-border);
+  @include mat.icon-button-overrides((
+    container-shape: var(--qa-radius-md)
+  ));
+}
+.edit-action svg {
+  display: block;
+  margin: auto;
+}
+
+.status-action {
+  min-width: 112px;
+  @include mat.button-overrides((
+    outlined-container-shape: var(--qa-radius-md),
+    outlined-container-height: 40px,
+    outlined-horizontal-padding: 12px,
+    outlined-label-text-weight: 600,
+    outlined-label-text-tracking: 0
+  ));
+}
+.status-action:not(.danger-action) {
+  @include mat.button-overrides((
+    outlined-label-text-color: var(--qa-color-success),
+    outlined-state-layer-color: var(--qa-color-success),
+    outlined-outline-color: color-mix(in srgb, var(--qa-color-success) 40%, var(--qa-color-border)),
+    outlined-ripple-color: color-mix(in srgb, var(--qa-color-success) 12%, transparent)
+  ));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  tbody tr:hover {
+    background: color-mix(in srgb, var(--qa-color-surface-raised) 65%, transparent);
+  }
 }
 .message {
   text-align: center;

@@ -537,6 +537,7 @@ export class ExamBuilderPage implements CanDeactivateAware {
       message:
         'Your exam has unsaved changes or a save/publish request is still in progress. Leaving may leave its result uncertain. Leave this page?',
       confirmLabel: 'Leave page',
+      destructive: true,
     });
     effect(() => {
       this.hasUnsavedChanges();

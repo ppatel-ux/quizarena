@@ -57,10 +57,10 @@ export class HistoryPage {
     this.error.set('');
     this.api
       .getHistory({
-        page: this.pageIndex + 1,
-        limit: this.pageSize,
-        sort: this.sort.active,
-        order: this.sort.direction,
+        page: this.pageIndex + 1, // material paginator uses 0-based index, but the API expects 1-based index
+        limit: this.pageSize, // the number of items per page
+        sort: this.sort.active, // the field to sort by
+        order: this.sort.direction, // the sort direction (asc or desc), default is desc
       })
       .pipe(
         takeUntilDestroyed(this.destroyRef),
