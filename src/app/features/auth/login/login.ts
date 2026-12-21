@@ -74,6 +74,7 @@ export class Login {
     this.hidePassword.update(hidden => !hidden);
   }
 
+  // if user is already authenticated, navigate to appropriate route based on user role
   protected async retrySession(): Promise<void> {
     await this.auth.retryInitialization();
 

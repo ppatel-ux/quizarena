@@ -6,7 +6,8 @@ import {
   filter,
   fromEvent,
   merge,
-  Subscription,
+  Subject,
+  switchMap,
   timer,
 } from 'rxjs';
 
@@ -26,7 +27,7 @@ export class ExamTimerService {
   private readonly document = inject(DOCUMENT);
   private readonly window = this.document.defaultView;
 
-  private tickSubscription: Subscription | null = null;
+  private readonly ticking = new Subject<boolean>();
   private activeAttemptId: number | null = null;
   private deadlineWallMs: number | null = null;
   private warningShown = false;
@@ -40,7 +41,10 @@ export class ExamTimerService {
       ? merge(fromEvent(this.window, 'focus'), fromEvent(this.window, 'pageshow'))
       : EMPTY;
 
-    merge(visible$, windowEvents$)
+    const ticks$ = this.ticking.pipe(
+      switchMap((active) => (active ? timer(TIMER_CHECK_INTERVAL_MS, TIMER_CHECK_INTERVAL_MS) : EMPTY)),
+    );
+    merge(visible$, windowEvents$, ticks$)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.refreshRemainingTime());
   }
@@ -61,17 +65,14 @@ export class ExamTimerService {
     this.setDeadline(response.remainingSeconds);
     this.refreshRemainingTime();
     if (this.activeAttemptId !== null) {
-      this.tickSubscription = timer(TIMER_CHECK_INTERVAL_MS, TIMER_CHECK_INTERVAL_MS)
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe(() => this.refreshRemainingTime());
+      this.ticking.next(true);
     }
   }
 
   stop(): void {
     this.activeAttemptId = null;
     this.deadlineWallMs = null;
-    this.tickSubscription?.unsubscribe();
-    this.tickSubscription = null;
+    this.ticking.next(false);
     this.resetWarnings();
   }
 

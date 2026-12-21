@@ -5,7 +5,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { finalize } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 import { AuthUser, UserRole } from '../../models/auth.models';
 import { ApiError } from '../../models/api-error.model';
 import { ClassesApiService } from '../../../features/admin/classes/classes-api.service';
@@ -89,7 +89,7 @@ export class UserFormDialog {
     }
   }
 
-  save() {
+  async save() {
     if (this.saving()) return;
     const controls = this.form.controls;
     controls.name.setValue(controls.name.value.trim());
@@ -111,26 +111,29 @@ export class UserFormDialog {
     this.error.set('');
     this.saving.set(true);
     this.ref.disableClose = true;
-    request
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => {
-          this.saving.set(false);
-          this.ref.disableClose = false;
-        }),
-      )
-      .subscribe({
-        next: () => this.ref.close(true),
-        error: (error: ApiError) => {
-          if (error.code === 'EMAIL_TAKEN') {
-            controls.email.setErrors({ server: 'This email is already in use.' });
-            return;
-          }
-          for (const [field, message] of Object.entries(error.fieldErrors ?? {})) {
-            this.form.get(field)?.setErrors({ server: message });
-          }
-          this.error.set(error.message || 'Unable to save this user. Please try again.');
-        },
-      });
+    try {
+      const saved = await firstValueFrom(
+        request.pipe(takeUntilDestroyed(this.destroyRef)),
+        { defaultValue: undefined },
+      );
+      if (saved !== undefined && !this.destroyRef.destroyed) this.ref.close(true);
+    } catch (error) {
+      if (this.destroyRef.destroyed) return;
+      if (error instanceof ApiError) {
+        if (error.code === 'EMAIL_TAKEN') {
+          controls.email.setErrors({ server: 'This email is already in use.' });
+          return;
+        }
+        for (const [field, message] of Object.entries(error.fieldErrors ?? {})) {
+          this.form.get(field)?.setErrors({ server: message });
+        }
+      }
+      this.error.set(
+        (error instanceof Error && error.message) || 'Unable to save this user. Please try again.',
+      );
+    } finally {
+      this.saving.set(false);
+      this.ref.disableClose = false;
+    }
   }
 }

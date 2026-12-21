@@ -5,7 +5,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { finalize } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 
 import { ApiError } from '../../models/api-error.model';
 import { StudentExamAttemptApiService } from '../../../features/student/exam-attempt/student-exam-attempt-api.service';
@@ -44,25 +44,27 @@ export class AnswerReviewDialog {
     this.load();
   }
 
-  load() {
+  async load() {
     if (!this.row.attemptId || this.loading() || this.savingId() !== null) return;
     this.loading.set(true);
     this.error.set('');
     this.message.set('');
-    this.results
-      .getResult(this.row.attemptId)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.loading.set(false)),
-      )
-      .subscribe({
-        next: (result) => {
-          const previous = this.result()?.pendingReviewCount ?? this.row.pendingReviewCount;
-          this.showResult(result);
-          if (previous !== result.pendingReviewCount) this.resultChanged.emit();
-        },
-        error: (error: ApiError) => this.error.set(error.message || 'Unable to load answers.'),
-      });
+    try {
+      const result = await firstValueFrom(
+        this.results.getResult(this.row.attemptId).pipe(takeUntilDestroyed(this.destroyRef)),
+        { defaultValue: undefined },
+      );
+      if (!result || this.destroyRef.destroyed) return;
+      const previous = this.result()?.pendingReviewCount ?? this.row.pendingReviewCount;
+      this.showResult(result);
+      if (previous !== result.pendingReviewCount) this.resultChanged.emit();
+    } catch (error) {
+      if (!this.destroyRef.destroyed) {
+        this.error.set((error instanceof Error && error.message) || 'Unable to load answers.');
+      }
+    } finally {
+      this.loading.set(false);
+    }
   }
 
   private showResult(result: ExamResult) {
@@ -83,7 +85,7 @@ export class AnswerReviewDialog {
     this.result.set(result);
   }
 
-  save(question: ResultQuestion) {
+  async save(question: ResultQuestion) {
     const id = question.questionId;
     const control = this.marks[id];
     if (this.loading() || this.savingId() !== null || this.error() || !this.row.attemptId) return;
@@ -95,30 +97,30 @@ export class AnswerReviewDialog {
     this.savingId.set(id);
     this.dialog.disableClose = true;
     this.message.set('');
-    this.exams
-      .awardMarks(this.row.attemptId, id, control.value)
-      .pipe(
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => {
-          this.savingId.set(null);
-          this.dialog.disableClose = false;
-        }),
-      )
-      .subscribe({
-        next: (result) => {
-          this.showResult(result);
-          this.message.set('Marks saved for question ' + question.number + '.');
-          this.resultChanged.emit();
-        },
-        error: (error: ApiError) => {
-          const fieldError = error.fieldErrors?.['marksAwarded'];
-          if (fieldError) {
-            control.setErrors({ server: fieldError });
-          } else {
-            // A lost response may still mean the marks were saved. Reload before retrying.
-            this.error.set(error.message || 'Could not confirm the saved marks.');
-          }
-        },
-      });
+    try {
+      const result = await firstValueFrom(
+        this.exams.awardMarks(this.row.attemptId, id, control.value)
+          .pipe(takeUntilDestroyed(this.destroyRef)),
+        { defaultValue: undefined },
+      );
+      if (!result || this.destroyRef.destroyed) return;
+      this.showResult(result);
+      this.message.set('Marks saved for question ' + question.number + '.');
+      this.resultChanged.emit();
+    } catch (error) {
+      if (this.destroyRef.destroyed) return;
+      const fieldError = error instanceof ApiError ? error.fieldErrors?.['marksAwarded'] : undefined;
+      if (fieldError) {
+        control.setErrors({ server: fieldError });
+      } else {
+        // A lost response may still mean the marks were saved. Reload before retrying.
+        this.error.set(
+          (error instanceof Error && error.message) || 'Could not confirm the saved marks.',
+        );
+      }
+    } finally {
+      this.savingId.set(null);
+      this.dialog.disableClose = false;
+    }
   }
 }
