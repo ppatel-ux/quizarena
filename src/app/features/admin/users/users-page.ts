@@ -7,17 +7,20 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSelectModule } from '@angular/material/select';
 import { MatSortModule, Sort } from '@angular/material/sort';
+import { MatTabsModule } from '@angular/material/tabs';
 import { catchError, debounceTime, EMPTY, finalize, firstValueFrom, Subject, switchMap } from 'rxjs';
 import { AuthUser, UserRole } from '../../../core/models/auth.models';
+import { NewUser, UserFormData, UserTab } from '../../../core/models/user-management.model';
 import { ApiError } from '../../../core/models/api-error.model';
+import { ClassSummary, hasActiveAssignedTeacher } from '../../../core/models/class.model';
 import { NotificationService } from '../../../core/services/notification.service';
 import { closeDialogOnDestroy } from '../../../core/dialogs/page-dialog';
 import { ConfirmationDialogData } from '../../../core/models/confirmation-dialog.model';
 import { ConfirmationDialog } from '../../../core/dialogs/confirmation-dialog';
 import { UserFormDialog } from '../../../core/dialogs/user-form-dialog/user-form-dialog';
 import { UsersApiService } from './users-api.service';
+import { ClassesApiService } from '../classes/classes-api.service';
 
 @Component({
   selector: 'app-users-page',
@@ -29,28 +32,36 @@ import { UsersApiService } from './users-api.service';
     MatInputModule,
     MatPaginatorModule,
     MatProgressBarModule,
-    MatSelectModule,
     MatSortModule,
+    MatTabsModule,
   ],
   templateUrl: './users-page.html',
   styleUrl: './users-page.scss',
 })
 export class UsersPage {
   private readonly api = inject(UsersApiService);
+  private readonly classesApi = inject(ClassesApiService);
   private readonly dialog = inject(MatDialog);
   private readonly notifications = inject(NotificationService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly loadRequests = new Subject<number>();
 
   readonly search = new FormControl('', { nonNullable: true });
-  readonly role = new FormControl('', { nonNullable: true });
-  readonly roles = Object.values(UserRole);
+  readonly role = signal<NewUser['role'] | ''>('');
+  readonly tabs: UserTab[] = [
+    { label: 'All users', role: '' },
+    { label: 'Teachers', role: UserRole.Teacher },
+    { label: 'Students', role: UserRole.Student },
+  ];
   readonly users = signal<AuthUser[]>([]);
+  private readonly teacherClasses = signal<ClassSummary[] | null>(null);
+  readonly loadingTeacherClasses = signal(false);
+  readonly teacherClassesError = signal(false);
   readonly total = signal(0);
   readonly loading = signal(false);
   readonly changingStatus = signal(false);
   readonly error = signal('');
-  sort: Sort = { active: 'name', direction: 'asc' };
+  sort: Sort = { active: 'createdAt', direction: 'desc' };
   pageIndex = 0;
   pageSize = 10;
 
@@ -61,12 +72,21 @@ export class UsersPage {
       .subscribe((response) => {
         this.users.set(response.data);
         this.total.set(response.meta.total);
+        if (response.data.some(user => user.role === UserRole.Teacher)
+          && !this.teacherClasses() && !this.teacherClassesError()) {
+          void this.loadTeacherClasses();
+        }
       });
     this.search.valueChanges
       .pipe(debounceTime(300), takeUntilDestroyed())
       .subscribe(() => this.load(0));
-    this.role.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.load(0));
     this.load();
+  }
+
+  selectRole(role: NewUser['role'] | '') {
+    if (this.role() === role) return;
+    this.role.set(role);
+    this.load(0);
   }
 
   changePage(event: PageEvent) {
@@ -78,6 +98,32 @@ export class UsersPage {
     this.loadRequests.next(pageIndex);
   }
 
+  async loadTeacherClasses() {
+    if (this.loadingTeacherClasses()) return;
+    this.loadingTeacherClasses.set(true);
+    this.teacherClassesError.set(false);
+    try {
+      this.teacherClasses.set(await this.classesApi.list(this.destroyRef));
+    } catch {
+      if (!this.destroyRef.destroyed) this.teacherClassesError.set(true);
+    } finally {
+      this.loadingTeacherClasses.set(false);
+    }
+  }
+
+  classNames(user: AuthUser): string {
+    if (user.role === UserRole.Student) return user.className || 'Unassigned';
+    if (user.role !== UserRole.Teacher) return '—';
+
+    const classes = this.teacherClasses();
+    if (!classes) return this.teacherClassesError() ? 'Unavailable' : 'Loading…';
+
+    return classes
+      .filter(group => group.teacherIds.includes(user.id))
+      .map(group => group.name)
+      .join(', ') || 'Unassigned';
+  }
+
   private fetchUsers(pageIndex: number) {
     this.pageIndex = pageIndex;
     this.loading.set(true);
@@ -85,7 +131,7 @@ export class UsersPage {
     return this.api
       .list({
         q: this.search.value.trim(),
-        role: this.role.value,
+        role: this.role(),
         sort: this.sort.active,
         order: this.sort.direction,
         page: pageIndex + 1,
@@ -102,27 +148,39 @@ export class UsersPage {
 
   async openForm(user: AuthUser | null = null) {
     const dialog = closeDialogOnDestroy(
-      this.dialog.open<UserFormDialog, AuthUser | null, boolean>(UserFormDialog, {
-        data: user, width: '460px', maxWidth: '94vw',
+      this.dialog.open<UserFormDialog, UserFormData, AuthUser>(UserFormDialog, {
+        data: { user, initialRole: this.role() || UserRole.Student },
+        width: '460px', maxWidth: '94vw',
       }),
       this.destroyRef,
     );
     const saved = await firstValueFrom(
       dialog.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)),
-      { defaultValue: false },
+      { defaultValue: undefined },
     );
     if (!saved || this.destroyRef.destroyed) return;
     this.notifications.success(user ? 'User updated.' : 'User added.');
-    this.load(user ? this.pageIndex : 0);
+    if (user) {
+      this.load();
+    } else {
+      this.role.set(saved.role === UserRole.Teacher ? UserRole.Teacher : UserRole.Student);
+      this.search.setValue('', { emitEvent: false });
+      this.sort = { active: 'createdAt', direction: 'desc' };
+      this.load(0);
+    }
   }
 
   async confirmStatus(user: AuthUser) {
     const action = user.active ? 'Deactivate' : 'Reactivate';
+    let message = action + ' ' + user.name + ' (' + user.email + ')?';
+    if (user.active && user.role === UserRole.Teacher) {
+      message += ' Before deactivating, ensure the teacher has no upcoming or ongoing exams or pending answer reviews.';
+    }
     const dialog = closeDialogOnDestroy(
       this.dialog.open<ConfirmationDialog, ConfirmationDialogData, boolean>(ConfirmationDialog, {
         data: {
           title: action + ' user?',
-          message: action + ' ' + user.name + ' (' + user.email + ')?',
+          message,
           confirmLabel: action,
           destructive: user.active,
         },
@@ -139,6 +197,26 @@ export class UsersPage {
   private async changeStatus(user: AuthUser) {
     this.changingStatus.set(true);
     try {
+      if (user.active && user.role === UserRole.Teacher) {
+        const [classes, teachers] = await Promise.all([
+          this.classesApi.list(this.destroyRef),
+          this.classesApi.people('teacher', this.destroyRef),
+        ]);
+        if (this.destroyRef.destroyed) return;
+        this.teacherClasses.set(classes);
+        this.teacherClassesError.set(false);
+
+        const otherTeachers = teachers.filter((teacher) => teacher.id !== user.id);
+        const affectedClasses = classes.filter(
+          (group) => group.studentCount > 0 && group.teacherIds.includes(user.id)
+            && !hasActiveAssignedTeacher(group.teacherIds, otherTeachers),
+        );
+        if (affectedClasses.length) {
+          const names = affectedClasses.map((group) => group.name).join(', ');
+          this.notifications.error('Assign another active teacher to ' + names + ' before deactivating this account.');
+          return;
+        }
+      }
       const updated = await firstValueFrom(
         this.api.changeStatus(user).pipe(takeUntilDestroyed(this.destroyRef)),
         { defaultValue: undefined },

@@ -1,11 +1,21 @@
 import { isRecord, isPositiveInteger } from './api-validation';
 import {
   AttemptAnswer,
+  AttemptAnswerFields,
   AttemptAnswerUpdate,
   AttemptQuestion,
-} from './exam-attempt.model';
+} from './question.models';
 
 export const ATTEMPT_RECOVERY_SCHEMA_VERSION = 1;
+
+export type AttemptRecoveryStatus =
+  | 'idle'
+  | 'checking'
+  | 'saved'
+  | 'writing'
+  | 'failed'
+  | 'conflict'
+  | 'unavailable';
 
 export interface AttemptRecoveryRecord {
   readonly schemaVersion: typeof ATTEMPT_RECOVERY_SCHEMA_VERSION;
@@ -46,13 +56,7 @@ function parseAnswer(value: unknown, question: AttemptQuestion): AttemptAnswer |
     return null;
   }
 
-  const answer: {
-    optionIds?: readonly string[];
-    value?: boolean | null;
-    text?: string;
-    markedForReview?: boolean;
-    savedAt?: string;
-  } = {};
+  const answer: AttemptAnswerFields = {};
   if (markedForReview !== undefined) {
     answer.markedForReview = markedForReview;
   }

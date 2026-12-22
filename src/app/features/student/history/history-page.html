@@ -1,5 +1,17 @@
 <section aria-labelledby="history-title">
-  <h1 id="history-title">Exam history</h1>
+  <header class="page-header">
+    <h1 id="history-title">Exam history</h1>
+    <button
+      mat-icon-button
+      type="button"
+      aria-label="Refresh exam history"
+      title="Refresh exam history"
+      [disabled]="loading()"
+      (click)="load(true)"
+    >
+      <span class="refresh-icon" aria-hidden="true"></span>
+    </button>
+  </header>
   <div class="panel" [attr.aria-busy]="loading()">
     @if (loading()) {
       <mat-progress-bar mode="indeterminate" aria-label="Loading exam history" />
@@ -7,7 +19,7 @@
     @if (error()) {
       <div class="message" role="alert">
         <p>{{ error() }}</p>
-        <button mat-stroked-button (click)="load()">Retry</button>
+        <button mat-stroked-button (click)="load(true)">Retry</button>
       </div>
     } @else if (history(); as page) {
       @if (page.meta.total === 0) {
@@ -38,9 +50,11 @@
             </thead>
             <tbody>
               @for (attempt of page.data; track attempt.id) {
+                @let exam = examForAttempt(attempt.id);
+                @let released = canViewExamResult(exam);
                 <tr>
                   <th scope="row">{{ attempt.examTitle }}</th>
-                  @if (attempt.result; as result) {
+                  @if (released && attempt.result; as result) {
                     <td>{{ result.score }} / {{ result.totalMarks }}</td>
                     <td>{{ result.percentage }}%</td>
                     <td>
@@ -53,16 +67,29 @@
                       }
                     </td>
                   } @else {
-                    <td colspan="3">Result unavailable</td>
+                    <td>—</td>
+                    <td>—</td>
+                    <td>
+                      @if (exam && !released) {
+                        <span class="pending">Awaiting result release</span>
+                      } @else {
+                        Result unavailable
+                      }
+                    </td>
                   }
                   <td>{{ attempt.submittedAt | date: 'medium' }}</td>
                   <td>
-                    <a
-                      mat-button
-                      [routerLink]="['/student/results', attempt.id]"
-                      [attr.aria-label]="'View result for ' + attempt.examTitle"
-                      >View result</a
-                    >
+                    @if (released && attempt.result) {
+                      <a
+                        mat-button
+                        [routerLink]="['/student/results', attempt.id]"
+                        [attr.aria-label]="'View result for ' + attempt.examTitle"
+                      >View result</a>
+                    } @else if (exam && !released) {
+                      <small>After {{ exam.closesAt | date: 'medium' }}</small>
+                    } @else {
+                      —
+                    }
                   </td>
                 </tr>
               }

@@ -11,7 +11,11 @@
       </h1>
       <p class="page-description">
         @if (isPublished()) {
-          Only the title, instructions and closing time can be changed after publication.
+          @if (closingTimeLocked()) {
+            This exam has closed. You can still edit its title and instructions.
+          } @else {
+            Only the title, instructions and closing time can be changed after publication.
+          }
         } @else {
           Save an incomplete draft and continue editing later.
         }
@@ -159,6 +163,9 @@
           <mat-form-field appearance="outline">
             <mat-label>Closes at (local time)</mat-label>
             <input matInput type="datetime-local" step="1" formControlName="closesAt" />
+            @if (closingTimeLocked()) {
+              <mat-hint>Closing time is locked after the exam closes.</mat-hint>
+            }
             @if (form.controls.closesAt.touched && form.controls.closesAt.invalid) {
               <mat-error>Enter a valid local date and time.</mat-error>
             }

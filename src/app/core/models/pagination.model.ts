@@ -1,5 +1,7 @@
 import { isRecord, isPositiveInteger, isNonNegativeInteger } from './api-validation';
 
+export type SortOrder = 'asc' | 'desc';
+
 export interface PaginationMeta {
   page: number;
   limit: number;

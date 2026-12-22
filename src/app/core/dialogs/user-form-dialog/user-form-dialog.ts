@@ -8,7 +8,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { firstValueFrom } from 'rxjs';
 import { AuthUser, UserRole } from '../../models/auth.models';
 import { ApiError } from '../../models/api-error.model';
-import { ClassesApiService } from '../../../features/admin/classes/classes-api.service';
+import { UserFormData } from '../../models/user-management.model';
 import { UsersApiService } from '../../../features/admin/users/users-api.service';
 
 @Component({
@@ -32,17 +32,14 @@ import { UsersApiService } from '../../../features/admin/users/users-api.service
   `,
 })
 export class UserFormDialog {
-  private readonly classesApi = inject(ClassesApiService);
   private readonly api = inject(UsersApiService);
-  private readonly ref = inject(MatDialogRef<UserFormDialog, boolean>);
+  private readonly ref = inject(MatDialogRef<UserFormDialog, AuthUser>);
   private readonly destroyRef = inject(DestroyRef);
   private readonly fb = inject(FormBuilder).nonNullable;
-  readonly user = inject<AuthUser | null>(MAT_DIALOG_DATA);
+  private readonly data = inject<UserFormData>(MAT_DIALOG_DATA);
+  readonly user = this.data.user;
   readonly saving = signal(false);
   readonly error = signal('');
-  readonly classes = signal<{ id: number; name: string; teacherIds: readonly number[] }[]>([]);
-  readonly classError = signal(false);
-  readonly loadingClasses = signal(false);
 
   readonly form = this.fb.group({
     name: [
@@ -58,8 +55,7 @@ export class UserFormDialog {
         Validators.maxLength(100),
       ],
     ],
-    role: this.fb.control<UserRole.Student | UserRole.Teacher>(UserRole.Student),
-    classId: this.fb.control<number | null>(null),
+    role: this.fb.control<UserRole.Student | UserRole.Teacher>(this.data.initialRole),
     password: [
       '',
       this.user
@@ -73,22 +69,6 @@ export class UserFormDialog {
     ],
   });
 
-  constructor() {
-    if (!this.user) this.loadClasses();
-  }
-
-  async loadClasses() {
-    this.loadingClasses.set(true);
-    this.classError.set(false);
-    try {
-      this.classes.set(await this.classesApi.list(this.destroyRef));
-    } catch {
-      if (!this.destroyRef.destroyed) this.classError.set(true);
-    } finally {
-      this.loadingClasses.set(false);
-    }
-  }
-
   async save() {
     if (this.saving()) return;
     const controls = this.form.controls;
@@ -97,7 +77,7 @@ export class UserFormDialog {
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
 
-    const { name, email, role, password, classId } = this.form.getRawValue();
+    const { name, email, role, password } = this.form.getRawValue();
     const request = this.user
       ? this.api.update(this.user.id, { name, email })
       : this.api.create({
@@ -105,7 +85,7 @@ export class UserFormDialog {
           email,
           role,
           password,
-          classId: role === UserRole.Student ? classId : null,
+          classId: null,
         });
 
     this.error.set('');
@@ -116,7 +96,7 @@ export class UserFormDialog {
         request.pipe(takeUntilDestroyed(this.destroyRef)),
         { defaultValue: undefined },
       );
-      if (saved !== undefined && !this.destroyRef.destroyed) this.ref.close(true);
+      if (saved !== undefined && !this.destroyRef.destroyed) this.ref.close(saved);
     } catch (error) {
       if (this.destroyRef.destroyed) return;
       if (error instanceof ApiError) {

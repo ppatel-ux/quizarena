@@ -1,9 +1,5 @@
 import { UserRole } from '../../core/models/auth.models';
-
-interface RoleNavigationItem {
-  readonly label: string;
-  readonly path: string;
-}
+import type { RoleNavigationItem } from '../../core/models/routing.model';
 
 export const ROLE_LABELS: Readonly<Record<UserRole, string>> = {
   [UserRole.Admin]: 'Administrator',

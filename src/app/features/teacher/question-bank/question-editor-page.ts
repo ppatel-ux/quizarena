@@ -19,8 +19,8 @@ import { MatSelectModule } from '@angular/material/select';
 import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
-import { CanDeactivateAware } from '../../../core/guards/can-deactivate.guard';
-import { ApiError } from '../../../core/models/api-error.model';
+import type { CanDeactivateAware } from '../../../core/models/routing.model';
+import { ApiError, ApiFieldError } from '../../../core/models/api-error.model';
 import { UnsavedChangesProtectionService } from '../routing/unsaved-changes-protection.service';
 import { QuestionBankApiService } from './question-bank-api.service';
 import {
@@ -30,51 +30,12 @@ import {
   QuestionSubject,
   QuestionType,
   TeacherQuestion,
+  OptionControls,
+  OptionFormGroup,
+  QuestionForm,
+  QuestionFormControls,
+  QuestionFormValue,
 } from '../../../core/models/question-bank.model';
-
-interface OptionControls {
-  readonly id: FormControl<string | null>;
-  readonly text: FormControl<string>;
-  readonly isCorrect: FormControl<boolean>;
-}
-
-interface QuestionFormControls {
-  readonly subjectId: FormControl<number | null>;
-  readonly topic: FormControl<string>;
-  readonly difficulty: FormControl<QuestionDifficulty | null>;
-  readonly marks: FormControl<number | null>;
-  readonly text: FormControl<string>;
-  readonly type: FormControl<QuestionType>;
-  readonly options: FormArray<FormGroup<OptionControls>>;
-  readonly correctAnswer: FormControl<boolean | null>;
-  readonly acceptedAnswers: FormArray<FormControl<string>>;
-  readonly caseSensitive: FormControl<boolean>;
-}
-
-type OptionFormGroup = FormGroup<OptionControls>;
-type QuestionForm = FormGroup<QuestionFormControls>;
-
-interface QuestionFormValue {
-  readonly subjectId: number | null;
-  readonly topic: string;
-  readonly difficulty: QuestionDifficulty | null;
-  readonly marks: number | null;
-  readonly text: string;
-  readonly type: QuestionType;
-  readonly options: readonly {
-    readonly id: string | null;
-    readonly text: string;
-    readonly isCorrect: boolean;
-  }[];
-  readonly correctAnswer: boolean | null;
-  readonly acceptedAnswers: readonly string[];
-  readonly caseSensitive: boolean;
-}
-
-interface ServerFieldError {
-  readonly field: string;
-  readonly message: string;
-}
 
 function isNonBlank(control: AbstractControl): ValidationErrors | null {
   return typeof control.value === 'string' && control.value.trim().length > 0
@@ -225,7 +186,7 @@ export class QuestionEditorPage implements CanDeactivateAware {
         validators: [isNonBlank, trimmedLength(5, 1000)],
       }),
       type: new FormControl<QuestionType>('single', { nonNullable: true }),
-      options: new FormArray<FormGroup<OptionControls>>([
+      options: new FormArray<OptionFormGroup>([
         this.createOption(),
         this.createOption(),
       ]),
@@ -276,7 +237,7 @@ export class QuestionEditorPage implements CanDeactivateAware {
     const subjectId = this._selectedSubjectId();
     return this._subjects().find((subject) => subject.id === subjectId)?.topics ?? [];
   });
-  protected readonly serverFieldErrors = computed<readonly ServerFieldError[]>(() =>
+  protected readonly serverFieldErrors = computed<readonly ApiFieldError[]>(() =>
     Object.entries(this._fieldErrors()).map(([field, message]) => ({ field, message })),
   );
   protected readonly listQueryParams: Params = { ...this.route.snapshot.queryParams };
@@ -335,7 +296,7 @@ export class QuestionEditorPage implements CanDeactivateAware {
     return this.leaveProtection.canDeactivate();
   }
 
-  protected get options(): FormArray<FormGroup<OptionControls>> {
+  protected get options(): FormArray<OptionFormGroup> {
     return this.form.controls.options;
   }
 

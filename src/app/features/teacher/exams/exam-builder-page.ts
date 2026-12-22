@@ -28,12 +28,12 @@ import {
   take,
 } from 'rxjs';
 
-import { CanDeactivateAware } from '../../../core/guards/can-deactivate.guard';
+import type { CanDeactivateAware } from '../../../core/models/routing.model';
 import {
   ConfirmationDialog,
 } from '../../../core/dialogs/confirmation-dialog';
 import type { ConfirmationDialogData } from '../../../core/models/confirmation-dialog.model';
-import { ApiError } from '../../../core/models/api-error.model';
+import { ApiError, ApiFieldError } from '../../../core/models/api-error.model';
 import { UnsavedChangesProtectionService } from '../routing/unsaved-changes-protection.service';
 import { QuestionBankApiService } from '../question-bank/question-bank-api.service';
 import {
@@ -52,43 +52,13 @@ import {
   TeacherExamDetail,
   TeacherExamMutation,
   TeacherExamSettings,
+  ExamBuilderControls,
+  ExamBuilderForm,
+  NegativeMarkingControls,
+  SelectionControls,
+  SelectionGroup,
+  SettingsControls,
 } from '../../../core/models/teacher-exams.model';
-
-interface SelectionControls {
-  readonly questionId: FormControl<number>;
-  readonly marks: FormControl<number | null>;
-}
-
-interface NegativeMarkingControls {
-  readonly enabled: FormControl<boolean>;
-  readonly deduction: FormControl<number | null>;
-}
-
-interface SettingsControls {
-  readonly shuffleQuestions: FormControl<boolean>;
-  readonly shuffleOptions: FormControl<boolean>;
-  readonly negativeMarking: FormGroup<NegativeMarkingControls>;
-}
-
-interface ExamBuilderControls {
-  readonly title: FormControl<string>;
-  readonly instructions: FormControl<string>;
-  readonly durationMinutes: FormControl<number | null>;
-  readonly passPercentage: FormControl<number | null>;
-  readonly opensAt: FormControl<string>;
-  readonly closesAt: FormControl<string>;
-  readonly classIds: FormControl<number[]>;
-  readonly settings: FormGroup<SettingsControls>;
-  readonly questions: FormArray<FormGroup<SelectionControls>>;
-}
-
-type SelectionGroup = FormGroup<SelectionControls>;
-type ExamBuilderForm = FormGroup<ExamBuilderControls>;
-
-interface FormServerError {
-  readonly field: string;
-  readonly message: string;
-}
 
 const DEFAULT_PICKER_QUERY: QuestionListQuery = {
   page: 1,
@@ -399,6 +369,7 @@ export class ExamBuilderPage implements CanDeactivateAware {
   protected readonly serverConflict = this._serverConflict.asReadonly();
   protected readonly isEditing = computed(() => this._editRoute());
   protected readonly isPublished = computed(() => this._exam()?.status === 'published');
+  protected readonly closingTimeLocked = signal(false);
   protected readonly selectedQuestions = this.form.controls.questions;
   protected readonly topics = computed(() => {
     const subjectId = this._pickerQuery().subjectId;
@@ -441,7 +412,7 @@ export class ExamBuilderPage implements CanDeactivateAware {
       this._mutationUncertain() ||
       this._publishOutcomeUncertain(),
   );
-  protected readonly fieldErrors = computed<readonly FormServerError[]>(() =>
+  protected readonly fieldErrors = computed<readonly ApiFieldError[]>(() =>
     Object.entries(this._serverFieldErrors()).map(([field, message]) => ({ field, message })),
   );
   protected readonly publishReadiness = computed(() => {
@@ -542,6 +513,23 @@ export class ExamBuilderPage implements CanDeactivateAware {
     effect(() => {
       this.hasUnsavedChanges();
       this.leaveProtection.syncBeforeUnload();
+    });
+    effect((onCleanup) => {
+      const exam = this._exam();
+      this.closingTimeLocked.set(false);
+      if (exam?.status !== 'published' || !exam.closesAt) return;
+
+      const closesAt = Date.parse(exam.closesAt);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const checkClosingTime = () => {
+        if (this.hasExamClosed(exam)) {
+          this.lockClosingTime(exam);
+        } else {
+          timer = setTimeout(checkClosingTime, Math.min(closesAt - Date.now(), 2_147_483_647));
+        }
+      };
+      checkClosingTime();
+      onCleanup(() => clearTimeout(timer));
     });
 
     this.form.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
@@ -804,11 +792,10 @@ export class ExamBuilderPage implements CanDeactivateAware {
 
     const mutation = this.toMutation();
     if (!mutation) {
-      this._domainError.set('Enter valid opening and closing times before saving.');
+      if (!this._domainError()) this._domainError.set('Enter valid opening and closing times before saving.');
       return;
     }
 
-    this._pendingMutation = mutation;
     this._isSaving.set(true);
     this._errorMessage.set(null);
     const examId = this._examId();
@@ -819,6 +806,32 @@ export class ExamBuilderPage implements CanDeactivateAware {
 
     this.syncFormDisabledState();
     try {
+      const current = this._exam();
+      if (current?.status === 'published' && mutation.closesAt !== current.closesAt) {
+        let latest: TeacherExamDetail | undefined;
+        try {
+          latest = await firstValueFrom(
+            this.examsApi.getExam(current.id).pipe(takeUntilDestroyed(this.destroyRef)),
+            { defaultValue: undefined },
+          );
+        } catch {
+          if (!this.destroyRef.destroyed) this._errorMessage.set('Could not verify whether the exam is still open. Try again.');
+          return;
+        }
+        if (!latest) return;
+        if (this.hasExamClosed(latest)) {
+          this._exam.set(latest);
+          this.lockClosingTime(latest);
+          this._domainError.set('The exam has closed. Its closing time cannot be changed.');
+          return;
+        }
+        if (latest.closesAt !== current.closesAt) {
+          this._serverConflict.set(true);
+          return;
+        }
+      }
+
+      this._pendingMutation = mutation;
       const saved = await firstValueFrom(
         request$.pipe(takeUntilDestroyed(this.destroyRef)),
         { defaultValue: undefined },
@@ -981,6 +994,28 @@ export class ExamBuilderPage implements CanDeactivateAware {
     this.form.controls.classIds.disable({ emitEvent: false });
     this.form.controls.questions.disable({ emitEvent: false });
     this.form.controls.settings.disable({ emitEvent: false });
+    const exam = this._exam();
+    if (this.closingTimeLocked() || (exam && this.hasExamClosed(exam))) {
+      this.form.controls.closesAt.disable({ emitEvent: false });
+    }
+  }
+
+  private hasExamClosed(exam: TeacherExamDetail): boolean {
+    return exam.status === 'published' && (
+      exam.state === 'closed' || (!!exam.closesAt && Date.parse(exam.closesAt) <= Date.now())
+    );
+  }
+
+  private lockClosingTime(exam: TeacherExamDetail): void {
+    this.closingTimeLocked.set(true);
+    const control = this.form.controls.closesAt;
+    const original = toLocalDateTime(exam.closesAt);
+    if (control.value !== original) {
+      control.setValue(original, { emitEvent: false });
+      this._formRevision.update(revision => revision + 1);
+      this._domainError.set('The exam has closed. Its closing time cannot be changed.');
+    }
+    control.disable({ emitEvent: false });
   }
 
   private async loadClasses(): Promise<void> {
@@ -1091,6 +1126,18 @@ export class ExamBuilderPage implements CanDeactivateAware {
 
   private toMutation(): TeacherExamMutation | null {
     const values = this.form.getRawValue();
+    const current = this._exam();
+    if (current?.status === 'published' && current.closesAt &&
+      (this.closingTimeLocked() || this.hasExamClosed(current))) {
+      const changed = values.closesAt !== toLocalDateTime(current.closesAt);
+      this.lockClosingTime(current);
+      if (changed) return null;
+      return {
+        title: values.title.trim(),
+        instructions: values.instructions.trim(),
+        closesAt: current.closesAt,
+      };
+    }
     const opensAt = fromLocalDateTime(values.opensAt);
     const closesAt = fromLocalDateTime(values.closesAt);
     if ((values.opensAt && !opensAt) || (values.closesAt && !closesAt)) {
@@ -1098,7 +1145,6 @@ export class ExamBuilderPage implements CanDeactivateAware {
     }
 
     if (this.isPublished()) {
-      const current = this._exam();
       if (!current || !closesAt) {
         return null;
       }

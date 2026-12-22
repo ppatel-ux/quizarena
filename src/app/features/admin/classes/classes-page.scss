@@ -63,6 +63,13 @@ button {
   padding: 20px;
   background: var(--qa-color-surface);
 }
+.class-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
 nav {
   max-height: 65vh;
   overflow: auto;
@@ -101,6 +108,26 @@ ul {
 li {
   padding: 12px 0;
   border-top: 1px solid var(--qa-color-border);
+}
+
+.selected-teachers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.selected-teachers li {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--qa-color-border);
+  border-radius: var(--qa-radius-md);
+  background: var(--qa-color-surface-raised);
+}
+
+.account-status {
+  margin-inline-start: 8px;
 }
 
 @media (max-width: 800px) {

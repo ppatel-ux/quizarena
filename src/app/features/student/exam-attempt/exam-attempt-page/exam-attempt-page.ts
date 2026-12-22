@@ -33,7 +33,7 @@ import {
 
 import { ApiError } from '../../../../core/models/api-error.model';
 import { AuthService } from '../../../../core/auth/auth.service';
-import { CanDeactivateAware } from '../../../../core/guards/can-deactivate.guard';
+import type { CanDeactivateAware } from '../../../../core/models/routing.model';
 import { QuestionRenderer } from '../question-renderer/question-renderer';
 import {
   AttemptLeaveDialog,
@@ -50,28 +50,19 @@ import type {
 import { AttemptStateService } from '../attempt-state.service';
 import { QuestionNavigator } from '../question-navigator/question-navigator';
 import { QuestionPalette } from '../question-palette/question-palette';
-import {
+import type {
   AttemptAnswer,
   AttemptAnswerValue,
   AttemptQuestion,
+} from '../../../../core/models/question.models';
+import {
+  AttemptRoute,
+  AttemptInitializationRequest,
+  NavigationAttemptContext,
   StudentAttemptResponse,
   parseStudentAttemptResponse,
 } from '../../../../core/models/exam-attempt.model';
 import { StudentExamAttemptApiService } from '../student-exam-attempt-api.service';
-
-interface AttemptRoute {
-  readonly examId: number | null;
-  readonly attemptId: number | null;
-  readonly key: string;
-}
-
-interface AttemptInitializationRequest extends AttemptRoute {
-  readonly navigationResponse: unknown;
-}
-
-interface NavigationAttemptContext {
-  readonly response: unknown;
-}
 
 function positiveInteger(value: string | null): number | null {
   if (!value || !/^[1-9]\d*$/.test(value)) {

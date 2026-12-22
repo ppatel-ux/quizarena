@@ -1,17 +1,18 @@
 import { isRecord, isPositiveInteger, isNonNegativeInteger, isDateString } from './api-validation';
 import { PersonReference, parsePersonReference } from './person-reference.model';
 import { PaginationMeta, parsePageMeta } from './pagination.model';
+import type { SortOrder } from './pagination.model';
+import type { FormArray, FormControl, FormGroup } from '@angular/forms';
+import type { ClassSummary } from './class.model';
+import type { QuestionDifficulty, QuestionType, QuestionStatus } from './question-bank.model';
+import type { ExamAvailabilityState } from './assigned-exams.model';
+import type { NegativeMarkingSettings } from './exam-attempt.model';
 
 export type TeacherExamStatus = 'draft' | 'published';
-export type TeacherExamState = 'draft' | 'upcoming' | 'open' | 'closed';
+export type TeacherExamState = 'draft' | ExamAvailabilityState;
 export type TeacherExamStatusFilter = TeacherExamStatus | 'all';
 export type TeacherExamSortField = 'createdAt' | 'updatedAt' | 'opensAt' | 'closesAt' | 'title';
-export type TeacherExamSortOrder = 'asc' | 'desc';
-
-interface TeacherExamClass {
-  readonly id: number;
-  readonly name: string;
-}
+type TeacherExamClass = Pick<ClassSummary, 'id' | 'name'>;
 
 export interface TeacherExamSummary {
   readonly id: number;
@@ -43,7 +44,7 @@ export interface TeacherExamListQuery {
   readonly state: TeacherExamState | null;
   readonly classId: number | null;
   readonly sort: TeacherExamSortField;
-  readonly order: TeacherExamSortOrder;
+  readonly order: SortOrder;
 }
 
 export interface TeacherExamListResponse {
@@ -54,10 +55,7 @@ export interface TeacherExamListResponse {
 export interface TeacherExamSettings {
   readonly shuffleQuestions: boolean;
   readonly shuffleOptions: boolean;
-  readonly negativeMarking: {
-    readonly enabled: boolean;
-    readonly deduction: number;
-  };
+  readonly negativeMarking: NegativeMarkingSettings;
 }
 
 export interface ExamQuestionInfo {
@@ -65,10 +63,10 @@ export interface ExamQuestionInfo {
   readonly subjectId: number;
   readonly subject: string | null;
   readonly topic: string;
-  readonly difficulty: 'easy' | 'medium' | 'hard';
-  readonly type: 'single' | 'multiple' | 'truefalse' | 'text';
+  readonly difficulty: QuestionDifficulty;
+  readonly type: QuestionType;
   readonly text: string;
-  readonly status: 'active' | 'archived' | null;
+  readonly status: QuestionStatus | null;
 }
 
 interface TeacherExamQuestionItem {
@@ -106,6 +104,37 @@ export interface PublishedExamMutation {
 }
 
 export type TeacherExamMutation = ExamDraftMutation | PublishedExamMutation;
+
+export interface SelectionControls {
+  readonly questionId: FormControl<number>;
+  readonly marks: FormControl<number | null>;
+}
+
+export interface NegativeMarkingControls {
+  readonly enabled: FormControl<boolean>;
+  readonly deduction: FormControl<number | null>;
+}
+
+export interface SettingsControls {
+  readonly shuffleQuestions: FormControl<boolean>;
+  readonly shuffleOptions: FormControl<boolean>;
+  readonly negativeMarking: FormGroup<NegativeMarkingControls>;
+}
+
+export interface ExamBuilderControls {
+  readonly title: FormControl<string>;
+  readonly instructions: FormControl<string>;
+  readonly durationMinutes: FormControl<number | null>;
+  readonly passPercentage: FormControl<number | null>;
+  readonly opensAt: FormControl<string>;
+  readonly closesAt: FormControl<string>;
+  readonly classIds: FormControl<number[]>;
+  readonly settings: FormGroup<SettingsControls>;
+  readonly questions: FormArray<SelectionGroup>;
+}
+
+export type SelectionGroup = FormGroup<SelectionControls>;
+export type ExamBuilderForm = FormGroup<ExamBuilderControls>;
 
 function nullableDate(value: unknown): value is string | null {
   return value === null || isDateString(value);

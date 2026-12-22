@@ -34,16 +34,11 @@ import {
   QuestionSortField,
   QuestionSubject,
   QuestionType,
-  SortOrder,
   TeacherQuestion,
+  QuestionAction,
+  ActiveQuestionAction,
 } from '../../../core/models/question-bank.model';
-
-type QuestionAction = 'archive' | 'unarchive' | 'delete';
-
-interface ActiveQuestionAction {
-  readonly question: TeacherQuestion;
-  readonly action: QuestionAction;
-}
+import type { SortOrder } from '../../../core/models/pagination.model';
 
 const DEFAULT_QUERY: QuestionListQuery = {
   page: 1,

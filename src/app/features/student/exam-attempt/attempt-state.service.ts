@@ -1,19 +1,20 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { Subject } from 'rxjs';
 
-import {
+import type {
   AttemptAnswer,
   AttemptAnswerUpdate,
   AttemptAnswerValue,
+  AttemptQuestion,
+} from '../../../core/models/question.models';
+import type {
   AttemptExamSummary,
   FinishedAttemptResponse,
-  AttemptQuestion,
   AttemptQuestionProgress,
   StudentAttemptResponse,
+  AttemptLifecycleStatus,
+  AttemptLifecycleEvent,
 } from '../../../core/models/exam-attempt.model';
-
-type AttemptLifecycleStatus = 'idle' | 'in-progress' | 'submitted';
-type AttemptLifecycleEvent = 'expired' | 'submitted';
 
 function cloneAnswer(answer: AttemptAnswer): AttemptAnswer {
   return {

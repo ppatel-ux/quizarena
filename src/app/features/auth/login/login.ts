@@ -1,6 +1,7 @@
 import {
   Component,
   DestroyRef,
+  effect,
   inject,
   signal
 } from '@angular/core';
@@ -62,6 +63,13 @@ export class Login {
   });
 
   constructor() {
+    effect(() => {
+      const user = this.auth.currentUser();
+      if (user && !this.auth.isLoggingIn()) {
+        this.navigateAfterAuthentication(user.role);
+      }
+    });
+
     this.loginForm.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
@@ -77,12 +85,6 @@ export class Login {
   // if user is already authenticated, navigate to appropriate route based on user role
   protected async retrySession(): Promise<void> {
     await this.auth.retryInitialization();
-
-    const user = this.auth.currentUser();
-
-    if (user) {
-      this.navigateAfterAuthentication(user.role);
-    }
   }
   
   protected async onSubmit(): Promise<void> {
@@ -108,10 +110,9 @@ export class Login {
     //call auth service to login with provided credentials 
     // if successful navigate to appropriate route based on user role, if failed show error message
     try {
-      const user = await this.auth.login({ email, password });
+      await this.auth.login({ email, password });
       this.loginForm.controls.password.reset();
       this.hidePassword.set(true);
-      this.navigateAfterAuthentication(user.role);
     } catch (error: unknown) {
       this.loginError.set(this.getLoginErrorMessage(error));
     }
@@ -125,7 +126,7 @@ export class Login {
       getRoleDefaultRoute(role);
       // destination stores the route to navigate to after successful login, 
       // if returnUrl is valid then navigate to returnUrl, else navigate to default route based on user role
-    void this.router.navigateByUrl(destination);
+    void this.router.navigateByUrl(destination, { replaceUrl: true });
   }
 
   private getLoginErrorMessage(error: unknown): string {

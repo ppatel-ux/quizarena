@@ -1,5 +1,10 @@
 type ApiErrorKind = 'network' | 'http';
 
+export interface ApiFieldError {
+  readonly field: string;
+  readonly message: string;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,

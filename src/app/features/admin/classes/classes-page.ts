@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import {
   FormControl,
   FormGroup,
@@ -19,7 +19,7 @@ import { NotificationService } from '../../../core/services/notification.service
 import { closeDialogOnDestroy } from '../../../core/dialogs/page-dialog';
 import { ConfirmationDialogData } from '../../../core/models/confirmation-dialog.model';
 import { ConfirmationDialog } from '../../../core/dialogs/confirmation-dialog';
-import { ClassDetail, ClassSummary, Student } from '../../../core/models/class.model';
+import { ClassDetail, ClassSummary, hasActiveAssignedTeacher, Student } from '../../../core/models/class.model';
 import { ClassesApiService } from './classes-api.service';
 
 @Component({
@@ -43,6 +43,11 @@ export class ClassesPage {
   readonly classes = signal<ClassSummary[]>([]);
   readonly selected = signal<ClassDetail | null>(null);
   readonly teachers = signal<AuthUser[]>([]);
+  readonly teacherOptions = computed(() =>
+    this.teachers().filter(
+      (teacher) => teacher.active || this.selected()?.teacherIds.includes(teacher.id),
+    ),
+  );
   readonly available = signal<Student[]>([]);
   readonly busy = signal(false);
   readonly error = signal('');
@@ -95,6 +100,18 @@ export class ClassesPage {
     this.student.reset();
   }
 
+  personLabel(person: Student, people: readonly Student[]): string {
+    const name = person.name.trim().toLowerCase();
+    const duplicate = people.some(
+      (other) => other.id !== person.id && other.name.trim().toLowerCase() === name,
+    );
+    return duplicate ? `${person.name} (${person.email})` : person.name;
+  }
+
+  hasActiveTeacher(group: ClassDetail): boolean {
+    return hasActiveAssignedTeacher(group.teacherIds, this.teachers());
+  }
+
   async create(form: FormGroupDirective) {
     this.name.setValue(this.name.value.trim());
     this.name.markAsTouched();
@@ -130,13 +147,13 @@ export class ClassesPage {
 
   async assignTeachers(group: ClassDetail) {
     const ids = this.teacherIds.value;
-    if (group.studentCount && !ids.length) {
-      this.notifications.error('Keep at least one teacher while students are enrolled.');
+    if (group.studentCount && !hasActiveAssignedTeacher(ids, this.teachers())) {
+      this.notifications.error('Keep at least one active teacher while students are enrolled.');
       return;
     }
-    const names = this.teachers()
+    const names = this.teacherOptions()
       .filter((t) => ids.includes(t.id))
-      .map((t) => t.name);
+      .map((t) => this.personLabel(t, this.teacherOptions()));
     const message = names.length
       ? 'Assign ' + names.join(', ') + ' to ' + group.name + '?'
       : 'Remove all teachers from ' + group.name + '?';
@@ -148,12 +165,44 @@ export class ClassesPage {
     );
   }
 
+  async deleteClass(group: ClassDetail) {
+    if (this.busy() || group.studentCount) return;
+
+    const confirmed = await this.askConfirmation(
+      'Delete class',
+      `Delete ${group.name}? This cannot be undone.`,
+      true,
+    );
+    if (!confirmed || this.destroyRef.destroyed || this.busy()) return;
+
+    this.busy.set(true);
+    try {
+      await firstValueFrom(this.api.delete(group.id).pipe(takeUntilDestroyed(this.destroyRef)));
+      this.classes.update(items => items.filter(item => item.id !== group.id));
+      this.selected.set(null);
+      this.teacherIds.reset();
+      this.student.reset();
+      this.notifications.success('Class deleted.');
+
+      const nextClass = this.classes()[0];
+      if (nextClass) await this.load(nextClass.id);
+    } catch (error) {
+      if (this.destroyRef.destroyed) return;
+      this.notifications.error(error instanceof ApiError ? error.message : 'Unable to delete class.');
+      if (error instanceof ApiError && error.code === 'CLASS_NOT_EMPTY') {
+        await this.load(group.id);
+      }
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   async addStudent(group: ClassDetail) {
     const student = this.student.value;
-    if (!student || !group.teacherIds.length) return;
+    if (!student?.active || !this.hasActiveTeacher(group)) return;
     const saved = await this.confirm(
       'Add student',
-      'Add ' + student.name + ' to ' + group.name + '?',
+      'Add ' + this.personLabel(student, this.available()) + ' to ' + group.name + '?',
       this.api.addStudent(group.id, student.id),
     );
     if (saved) this.available.update((items) => items.filter((item) => item.id !== student.id));
@@ -162,27 +211,31 @@ export class ClassesPage {
   async removeStudent(group: ClassDetail, student: Student) {
     const saved = await this.confirm(
       'Remove student',
-      'Remove ' + student.name + ' from ' + group.name + '?',
+      'Remove ' + this.personLabel(student, group.students) + ' from ' + group.name + '?',
       this.api.removeStudent(group.id, student.id),
       true,
     );
-    if (saved)
+    if (saved && student.active)
       this.available.update((items) =>
         [...items, student].sort((a, b) => a.name.localeCompare(b.name)),
       );
   }
 
-  private async confirm(action: string, message: string, request: Observable<ClassDetail>, destructive = false) {
+  private askConfirmation(action: string, message: string, destructive: boolean) {
     const dialog = closeDialogOnDestroy(
       this.dialog.open<ConfirmationDialog, ConfirmationDialogData, boolean>(ConfirmationDialog, {
         data: { title: action, message, confirmLabel: action, destructive },
       }),
       this.destroyRef,
     );
-    const confirmed = await firstValueFrom(
+    return firstValueFrom(
       dialog.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)),
       { defaultValue: false },
     );
+  }
+
+  private async confirm(action: string, message: string, request: Observable<ClassDetail>, destructive = false) {
+    const confirmed = await this.askConfirmation(action, message, destructive);
     if (!confirmed || this.destroyRef.destroyed) return;
 
     this.busy.set(true);

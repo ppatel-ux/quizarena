@@ -7,7 +7,12 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { ExamHistoryResponse } from '../../../core/models/assigned-exams.model';
+import {
+  AssignedExam,
+  ExamHistoryResponse,
+  canViewExamResult,
+  findExamForAttempt,
+} from '../../../core/models/assigned-exams.model';
 import { AssignedExamsApiService } from '../assigned-exams/assigned-exams-api.service';
 
 @Component({
@@ -26,9 +31,11 @@ import { AssignedExamsApiService } from '../assigned-exams/assigned-exams-api.se
 export class HistoryPage {
   private readonly api = inject(AssignedExamsApiService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly assignedExams = signal<readonly AssignedExam[] | null>(null);
   readonly history = signal<ExamHistoryResponse | null>(null);
   readonly loading = signal(false);
   readonly error = signal('');
+  readonly canViewExamResult = canViewExamResult;
 
   sort: Sort = { active: 'submittedAt', direction: 'desc' };
   pageIndex = 0;
@@ -50,12 +57,23 @@ export class HistoryPage {
     this.load();
   }
 
-  async load() {
+  examForAttempt(attemptId: number) {
+    return findExamForAttempt(this.assignedExams() ?? [], attemptId);
+  }
+
+  async load(refreshAvailability = false) {
     if (this.loading()) return;
     this.loading.set(true);
     this.error.set('');
     try {
-      const response = await firstValueFrom(
+      // The existing assigned-exams response provides the server's closing status.
+      const examRequest = refreshAvailability || this.assignedExams() === null
+        ? firstValueFrom(
+            this.api.getAssignedExams().pipe(takeUntilDestroyed(this.destroyRef)),
+            { defaultValue: undefined },
+          )
+        : Promise.resolve(undefined);
+      const historyRequest = firstValueFrom(
         this.api.getHistory({
           page: this.pageIndex + 1, // material paginator uses 0-based index, but the API expects 1-based index
           limit: this.pageSize, // the number of items per page
@@ -64,7 +82,10 @@ export class HistoryPage {
         }).pipe(takeUntilDestroyed(this.destroyRef)),
         { defaultValue: undefined },
       );
-      if (response && !this.destroyRef.destroyed) this.history.set(response);
+      const [assigned, response] = await Promise.all([examRequest, historyRequest]);
+      if (this.destroyRef.destroyed) return;
+      if (assigned) this.assignedExams.set(assigned.data);
+      if (response) this.history.set(response);
     } catch (error) {
       if (!this.destroyRef.destroyed) {
         this.error.set((error instanceof Error && error.message) || 'Could not load exam history.');

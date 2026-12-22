@@ -1,12 +1,15 @@
 import { isRecord, isPositiveInteger, isNonNegativeInteger, isDateString } from './api-validation';
 import { PaginationMeta, parsePageMeta } from './pagination.model';
+import type { SortOrder } from './pagination.model';
+import type { FormArray, FormControl, FormGroup } from '@angular/forms';
+import type { PersonReference } from './person-reference.model';
+import type { AttemptQuestionOption } from './question.models';
 
 export type QuestionType = 'single' | 'multiple' | 'truefalse' | 'text';
 export type QuestionDifficulty = 'easy' | 'medium' | 'hard';
-type QuestionStatus = 'active' | 'archived';
+export type QuestionStatus = 'active' | 'archived';
 export type QuestionListStatus = QuestionStatus | 'all';
 export type QuestionSortField = 'createdAt' | 'updatedAt' | 'difficulty' | 'marks' | 'topic';
-export type SortOrder = 'asc' | 'desc';
 
 export interface QuestionSubject {
   readonly id: number;
@@ -14,9 +17,7 @@ export interface QuestionSubject {
   readonly topics: readonly string[];
 }
 
-export interface QuestionOption {
-  readonly id: string;
-  readonly text: string;
+export interface QuestionOption extends AttemptQuestionOption {
   readonly isCorrect: boolean;
 }
 
@@ -25,52 +26,57 @@ interface QuestionUsage {
   readonly publishedExams: number;
 }
 
-interface QuestionCreator {
-  readonly id: number;
-  readonly name: string;
-}
-
-interface QuestionBase {
-  readonly id: number;
+interface QuestionMutationBase {
   readonly subjectId: number;
-  readonly subject: string;
   readonly topic: string;
   readonly difficulty: QuestionDifficulty;
   readonly text: string;
   readonly marks: number;
+}
+
+interface QuestionBase extends QuestionMutationBase {
+  readonly id: number;
+  readonly subject: string;
   readonly status: QuestionStatus;
-  readonly createdBy: QuestionCreator | null;
+  readonly createdBy: PersonReference | null;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly usage: QuestionUsage;
 }
 
-interface SingleChoiceQuestion extends QuestionBase {
+interface TeacherSingleChoiceQuestion extends QuestionBase {
   readonly type: 'single';
   readonly options: readonly QuestionOption[];
 }
 
-interface MultipleChoiceQuestion extends QuestionBase {
+interface TeacherMultipleChoiceQuestion extends QuestionBase {
   readonly type: 'multiple';
   readonly options: readonly QuestionOption[];
 }
 
-interface TrueFalseQuestion extends QuestionBase {
+interface TeacherTrueFalseQuestion extends QuestionBase {
   readonly type: 'truefalse';
   readonly correctAnswer: boolean;
 }
 
-interface ShortTextQuestion extends QuestionBase {
+interface TeacherShortTextQuestion extends QuestionBase {
   readonly type: 'text';
   readonly acceptedAnswers: readonly string[];
   readonly caseSensitive: boolean;
 }
 
 export type TeacherQuestion =
-  | SingleChoiceQuestion
-  | MultipleChoiceQuestion
-  | TrueFalseQuestion
-  | ShortTextQuestion;
+  | TeacherSingleChoiceQuestion
+  | TeacherMultipleChoiceQuestion
+  | TeacherTrueFalseQuestion
+  | TeacherShortTextQuestion;
+
+export type QuestionAction = 'archive' | 'unarchive' | 'delete';
+
+export interface ActiveQuestionAction {
+  readonly question: TeacherQuestion;
+  readonly action: QuestionAction;
+}
 
 export interface QuestionListQuery {
   readonly page: number;
@@ -85,30 +91,16 @@ export interface QuestionListQuery {
   readonly order: SortOrder;
 }
 
-interface QuestionMutationBase {
-  readonly subjectId: number;
-  readonly topic: string;
-  readonly difficulty: QuestionDifficulty;
-  readonly text: string;
-  readonly marks: number;
-}
+type QuestionOptionInput = Omit<QuestionOption, 'id'> & { readonly id?: string };
 
 interface SingleQuestionMutation extends QuestionMutationBase {
   readonly type: 'single';
-  readonly options: readonly {
-    readonly id?: string;
-    readonly text: string;
-    readonly isCorrect: boolean;
-  }[];
+  readonly options: readonly QuestionOptionInput[];
 }
 
 interface MultipleQuestionMutation extends QuestionMutationBase {
   readonly type: 'multiple';
-  readonly options: readonly {
-    readonly id?: string;
-    readonly text: string;
-    readonly isCorrect: boolean;
-  }[];
+  readonly options: readonly QuestionOptionInput[];
 }
 
 interface TrueFalseQuestionMutation extends QuestionMutationBase {
@@ -132,6 +124,29 @@ export interface QuestionListResponse {
   readonly data: readonly TeacherQuestion[];
   readonly meta: PaginationMeta;
 }
+
+export interface OptionControls {
+  readonly id: FormControl<string | null>;
+  readonly text: FormControl<string>;
+  readonly isCorrect: FormControl<boolean>;
+}
+
+export interface QuestionFormControls {
+  readonly subjectId: FormControl<number | null>;
+  readonly topic: FormControl<string>;
+  readonly difficulty: FormControl<QuestionDifficulty | null>;
+  readonly marks: FormControl<number | null>;
+  readonly text: FormControl<string>;
+  readonly type: FormControl<QuestionType>;
+  readonly options: FormArray<OptionFormGroup>;
+  readonly correctAnswer: FormControl<boolean | null>;
+  readonly acceptedAnswers: FormArray<FormControl<string>>;
+  readonly caseSensitive: FormControl<boolean>;
+}
+
+export type OptionFormGroup = FormGroup<OptionControls>;
+export type QuestionForm = FormGroup<QuestionFormControls>;
+export type QuestionFormValue = ReturnType<QuestionForm['getRawValue']>;
 
 function parseQuestionBase(value: Record<string, unknown>): QuestionBase | null {
   const { id, subjectId, subject, topic, difficulty, text, marks, status, createdBy, createdAt, updatedAt, usage } =

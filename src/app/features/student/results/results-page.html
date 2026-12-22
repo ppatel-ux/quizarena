@@ -5,6 +5,15 @@
     <p>{{ error() }}</p>
     <button mat-stroked-button (click)="load()">Try again</button>
   </section>
+} @else if (releaseAt(); as closingTime) {
+  <section class="message" role="status">
+    <h1>Exam submitted</h1>
+    <p>
+      Your exam was submitted successfully. Results will be available after the exam closes on
+      {{ closingTime | date: 'medium' }}.
+    </p>
+    <button mat-stroked-button type="button" (click)="load()">Check result availability</button>
+  </section>
 } @else if (result(); as exam) {
   @let pending = exam.resultStatus === 'pending-review';
   <header>

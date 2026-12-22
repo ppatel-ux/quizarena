@@ -3,7 +3,7 @@ import { Service, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { API_BASE_URL } from '../../../core/http/api-base-url.token';
-import { AssignedExamsResponse, ExamHistoryResponse } from '../../../core/models/assigned-exams.model';
+import { AssignedExamsResponse, ExamHistoryQuery, ExamHistoryResponse } from '../../../core/models/assigned-exams.model';
 
 @Service()
 export class AssignedExamsApiService {
@@ -14,7 +14,7 @@ export class AssignedExamsApiService {
     return this.http.get<AssignedExamsResponse>(`${this.apiBaseUrl}/me/exams`);
   }
 
-  getHistory(params: { page: number; limit: number; sort: string; order: string }) {
+  getHistory(params: ExamHistoryQuery) {
     return this.http.get<ExamHistoryResponse>(`${this.apiBaseUrl}/me/attempts`, {
       params,
     });

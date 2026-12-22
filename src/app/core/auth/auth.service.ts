@@ -30,6 +30,7 @@ import {
   StoredSession,
   UserRole,
   SessionInvalidationReason,
+  RejectedSessionReason,
   SessionInvalidationEvent
 } from '../models/auth.models';
 
@@ -574,10 +575,7 @@ export class AuthService {
   }
 
   invalidateRejectedSession(
-    reason: Exclude<
-      SessionInvalidationReason,
-      'manual-logout' | 'local-expiration'
-    >,
+    reason: RejectedSessionReason,
     expectedVersion: number
   ): void {
     this.invalidateSession(

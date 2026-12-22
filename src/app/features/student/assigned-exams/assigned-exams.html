@@ -185,7 +185,12 @@
                           {{ exam.attempt?.submittedAt | date: 'medium' }}.
                         </p>
 
-                        @if (exam.attempt?.result; as result) {
+                        @if (!canViewExamResult(exam)) {
+                          <p class="state-detail" role="status">
+                            Results are available after the exam closes on
+                            {{ exam.closesAt | date: 'medium' }}.
+                          </p>
+                        } @else if (exam.attempt?.result; as result) {
                           <p class="result-summary">
                             Score: {{ result.score }} / {{ result.totalMarks }} ({{
                               result.percentage

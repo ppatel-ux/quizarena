@@ -1,4 +1,5 @@
 import { ClassSummary } from '../../../core/models/class.model';
+import type { SortOrder } from '../../../core/models/pagination.model';
 import { DatePipe, TitleCasePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -24,7 +25,6 @@ import {
   TeacherExamListQuery,
   TeacherExamListResponse,
   TeacherExamSortField,
-  TeacherExamSortOrder,
   TeacherExamState,
   TeacherExamStatusFilter,
   TeacherExamSummary,
@@ -217,7 +217,7 @@ export class TeacherExamsPage {
     if (!isExamSortField(sort.active)) {
       return;
     }
-    const order: TeacherExamSortOrder = sort.direction === 'asc' ? 'asc' : 'desc';
+    const order: SortOrder = sort.direction === 'asc' ? 'asc' : 'desc';
     this.navigateWithQuery({
       ...this._query(),
       sort: sort.active,

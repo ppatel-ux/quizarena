@@ -6,8 +6,7 @@
   margin: auto;
 }
 
-header,
-.filters {
+header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -27,15 +26,11 @@ h1 {
 }
 
 .filters {
-  flex-wrap: wrap;
-  margin-bottom: 16px;
+  margin: 20px 0 16px;
 }
 mat-form-field {
-  flex: 1 1 180px;
-  min-width: 0;
-}
-mat-form-field:first-child {
-  flex: 3 1 300px;
+  width: 100%;
+  max-width: 540px;
 }
 
 .panel {
@@ -72,29 +67,11 @@ tbody th {
 td:nth-child(n + 3) {
   white-space: nowrap;
 }
-.account-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 9px;
-  border-radius: 999px;
-  color: var(--qa-color-text-secondary);
-  background: var(--qa-color-surface-raised);
-  font-size: 0.8125rem;
-  font-weight: 600;
+td.class-names {
+  min-width: 140px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
-.account-status.active {
-  background: color-mix(in srgb, var(--qa-color-success) 12%, transparent);
-  color: var(--qa-color-success);
-}
-.account-status::before {
-  content: '';
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
 .user-actions {
   display: flex;
   align-items: center;

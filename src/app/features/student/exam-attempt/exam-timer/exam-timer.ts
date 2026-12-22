@@ -1,6 +1,5 @@
 import { Component, computed, input } from '@angular/core';
-
-type TimerUrgency = 'normal' | 'warning' | 'critical' | 'expired';
+import type { TimerUrgency } from '../../../../core/models/exam-attempt.model';
 
 @Component({
   selector: 'app-exam-timer',

@@ -42,7 +42,7 @@ export class ClassesApiService {
         order: 'asc',
         page,
         limit: 100,
-        ...(role === 'student' ? { classId: 'none' as const } : {}),
+        ...(role === 'student' ? { classId: 'none' as const, active: true } : {}),
       }),
     );
   }
@@ -79,6 +79,10 @@ export class ClassesApiService {
 
   create(name: string) {
     return this.http.post<ClassDetail>(this.url, { name });
+  }
+
+  delete(id: number) {
+    return this.http.delete<void>(this.url + '/' + id);
   }
 
   assignTeachers(id: number, teacherIds: number[]) {

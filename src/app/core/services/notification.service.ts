@@ -1,5 +1,6 @@
 import { Service, inject } from '@angular/core';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import type { NotificationOptions, NotificationType } from '../models/notification.model';
 
 const NOTIFICATION_CONFIG = {
   success: { label: 'Success', duration: 4000, politeness: 'polite' },
@@ -9,11 +10,6 @@ const NOTIFICATION_CONFIG = {
 } as const;
 
 const MAX_REMEMBERED_NOTIFICATIONS = 100;
-
-type NotificationType = keyof typeof NOTIFICATION_CONFIG;
-interface NotificationOptions {
-  readonly duration?: number;
-}
 
 @Service()
 export class NotificationService {

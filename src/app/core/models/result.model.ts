@@ -4,17 +4,23 @@ import type {
   AttemptQuestionOption,
 } from './question.models';
 
-export interface ExamResult {
+export type ResultStatus = 'final' | 'pending-review';
+
+export interface ResultSummary {
+  readonly score: number;
+  readonly totalMarks: number;
+  readonly percentage: number;
+  readonly passed: boolean;
+  readonly status: ResultStatus;
+}
+
+export interface ExamResult extends Pick<ResultSummary, 'score' | 'totalMarks' | 'percentage' | 'passed'> {
   attemptId: number;
   examTitle: string;
   submittedAt: string;
   timeTakenSeconds: number;
-  score: number;
-  totalMarks: number;
-  percentage: number;
   passPercentage: number;
-  passed: boolean;
-  resultStatus: 'final' | 'pending-review';
+  resultStatus: ResultStatus;
   pendingReviewCount: number;
   questions: ResultQuestion[];
 }

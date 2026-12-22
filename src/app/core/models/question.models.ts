@@ -34,13 +34,15 @@ export type AttemptQuestion =
   | TrueFalseQuestion
   | ShortTextQuestion;
 
-export interface AttemptAnswer {
-  readonly optionIds?: readonly string[];
-  readonly value?: boolean | null;
-  readonly text?: string;
-  readonly markedForReview?: boolean;
-  readonly savedAt?: string;
+export interface AttemptAnswerFields {
+  optionIds?: readonly string[];
+  value?: boolean | null;
+  text?: string;
+  markedForReview?: boolean;
+  savedAt?: string;
 }
+
+export type AttemptAnswer = Readonly<AttemptAnswerFields>;
 
 export type AttemptAnswerValue =
   | { readonly optionIds: readonly string[] }
@@ -48,7 +50,5 @@ export type AttemptAnswerValue =
   | { readonly text: string };
 
 export type AttemptAnswerUpdate =
-  | { readonly optionIds: readonly string[]; readonly markedForReview?: boolean }
-  | { readonly value: boolean | null; readonly markedForReview?: boolean }
-  | { readonly text: string; readonly markedForReview?: boolean }
+  | (AttemptAnswerValue & { readonly markedForReview?: boolean })
   | { readonly markedForReview: boolean };

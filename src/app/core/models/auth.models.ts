@@ -20,10 +20,8 @@ export interface LoginRequest {
   password: string;
 }
 
-export interface LoginResponse {
-  accessToken: string;
+export interface LoginResponse extends StoredSession {
   tokenType: 'Bearer';
-  expiresAt: string;
   user: AuthUser;
 }
 
@@ -32,6 +30,16 @@ export interface StoredSession {
   expiresAt: string;
 }
 
+export type SessionReadResult =
+  | { status: 'found'; session: StoredSession }
+  | { status: 'missing' }
+  | { status: 'invalid' }
+  | { status: 'error'; message: string };
+
+export type SessionStorageResult =
+  | { success: true }
+  | { success: false; message: string };
+
 export type SessionInvalidationReason =
   | 'manual-logout' // intentional logout
   | 'local-expiration' // expired token in local storage
@@ -39,6 +47,11 @@ export type SessionInvalidationReason =
   | 'invalid-token' // invalid token detected by server
   | 'account-deactivated' // account deactivated by admin
   | 'missing-authentication'; // no authentication token provided to server
+
+export type RejectedSessionReason = Exclude<
+  SessionInvalidationReason,
+  'manual-logout' | 'local-expiration'
+>;
 
 export interface SessionInvalidationEvent {
   readonly reason: SessionInvalidationReason;

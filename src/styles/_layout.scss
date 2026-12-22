@@ -18,6 +18,31 @@ body {
   box-sizing: border-box;
 }
 
+.account-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  color: var(--qa-color-error);
+  background: color-mix(in srgb, var(--qa-color-error) 12%, transparent);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.account-status.active {
+  color: var(--qa-color-success);
+  background: color-mix(in srgb, var(--qa-color-success) 12%, transparent);
+}
+
+.account-status::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
 .add-label {
   display: flex;
   align-items: center;

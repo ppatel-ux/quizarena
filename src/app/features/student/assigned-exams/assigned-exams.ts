@@ -24,38 +24,23 @@ import type {
   ExamInstructionsDialogResult,
 } from '../../../core/models/exam-instructions-dialog.model';
 import { AssignedExamsApiService } from './assigned-exams-api.service';
-import { AssignedExam, AssignedExamsResponse } from '../../../core/models/assigned-exams.model';
+import {
+  AssignedExam,
+  AssignedExamDetailResponse,
+  AssignedExamsResponse,
+  canViewExamResult,
+  ActiveExamOperation,
+  ExamSection,
+  ExamSectionId,
+  ServerTimeAnchor,
+} from '../../../core/models/assigned-exams.model';
 import { StudentExamAttemptApiService } from '../exam-attempt/student-exam-attempt-api.service';
 import {
   InProgressAttemptResponse,
   StudentAttemptResponse,
-  StudentExamDetailResponse,
 } from '../../../core/models/exam-attempt.model';
 
-type ExamSectionId = 'in-progress' | 'expired' | 'available' | 'upcoming' | 'completed' | 'closed';
-
-type ActiveExamOperation = {
-  readonly examId: number;
-  readonly label: string;
-};
-
-type ExamSection = {
-  readonly id: ExamSectionId;
-  readonly title: string;
-  readonly statusLabel: string;
-  readonly exams: readonly AssignedExam[];
-};
-
-type ServerTimeAnchor = {
-  readonly serverTimeMs: number;
-  readonly receivedAtWallMs: number;
-};
-
-const EXAM_SECTIONS: readonly {
-  readonly id: ExamSectionId;
-  readonly title: string;
-  readonly statusLabel: string;
-}[] = [
+const EXAM_SECTIONS: readonly Omit<ExamSection, 'exams'>[] = [
   { id: 'in-progress', title: 'In progress', statusLabel: 'In progress' },
   { id: 'expired', title: 'Awaiting submission', statusLabel: 'Time expired' },
   { id: 'available', title: 'Available', statusLabel: 'Available' },
@@ -94,6 +79,7 @@ export class AssignedExams {
   protected readonly activeOperation = this._activeOperation.asReadonly();
   protected readonly uncertainStartExam = this._uncertainStartExam.asReadonly();
   protected readonly uncertainStartExamId = computed(() => this._uncertainStartExam()?.id ?? null);
+  protected readonly canViewExamResult = canViewExamResult;
 
   private readonly estimatedServerTimeMs = computed(() => {
     const anchor = this._clockAnchor();
@@ -385,7 +371,7 @@ export class AssignedExams {
     }
   }
 
-  private updateExamDetail(detail: StudentExamDetailResponse): void {
+  private updateExamDetail(detail: AssignedExamDetailResponse): void {
     const response = this._response();
 
     if (!response) {

@@ -21,6 +21,7 @@ export const routes: Routes = [
   {
     path: 'no-access',
     title: 'No access | QuizArena',
+    canActivate: [authGuard],
     loadComponent: () =>
       import('./features/errors/no-access/no-access') // no access page is shown when user tries to access a route that they are not authorized to access based on their role
         .then(m => m.NoAccess)

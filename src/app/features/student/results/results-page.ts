@@ -7,7 +7,9 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, EMPTY, Subject, switchMap, tap } from 'rxjs';
 import { ApiError } from '../../../core/models/api-error.model';
+import { canViewExamResult, findExamForAttempt } from '../../../core/models/assigned-exams.model';
 import { AttemptQuestion } from '../../../core/models/question.models';
+import { AssignedExamsApiService } from '../assigned-exams/assigned-exams-api.service';
 import { QuestionRenderer } from '../exam-attempt/question-renderer/question-renderer';
 import { StudentExamAttemptApiService } from '../exam-attempt/student-exam-attempt-api.service';
 import { ExamResult, ResultQuestion } from '../../../core/models/result.model';
@@ -28,10 +30,12 @@ import { ExamResult, ResultQuestion } from '../../../core/models/result.model';
 export class ResultsPage {
   private readonly route = inject(ActivatedRoute);
   private readonly api = inject(StudentExamAttemptApiService);
+  private readonly assignedExamsApi = inject(AssignedExamsApiService);
   private readonly loadRequests = new Subject<void>();
 
   readonly result = signal<ExamResult | null>(null);
   readonly error = signal('');
+  readonly releaseAt = signal<string | null>(null);
   readonly outcomes = {
     correct: 'Correct',
     wrong: 'Incorrect',
@@ -54,6 +58,7 @@ export class ResultsPage {
   private fetchResult() {
     this.result.set(null);
     this.error.set('');
+    this.releaseAt.set(null);
     const id = this.route.snapshot.paramMap.get('attemptId') ?? '';
     const attemptId = Number(id);
     if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(attemptId)) {
@@ -61,9 +66,25 @@ export class ResultsPage {
       return EMPTY;
     }
 
-    return this.api
-      .getResult(attemptId)
+    return this.assignedExamsApi
+      .getAssignedExams()
       .pipe(
+        switchMap((response) => {
+          const exam = findExamForAttempt(response.data, attemptId);
+          if (!exam) {
+            this.error.set('This result was not found or you do not have access to it.');
+            return EMPTY;
+          }
+          if (exam.attempt?.status !== 'submitted') {
+            this.error.set('Results are available after you submit the exam and it closes.');
+            return EMPTY;
+          }
+          if (!canViewExamResult(exam)) {
+            this.releaseAt.set(exam.closesAt);
+            return EMPTY;
+          }
+          return this.api.getResult(attemptId);
+        }),
         tap((result) => {
           if (result?.attemptId !== attemptId || !Array.isArray(result.questions)) {
             this.error.set('The server returned an unexpected result.');
@@ -75,7 +96,7 @@ export class ResultsPage {
           if (error.status === 403 || error.status === 404) {
             this.error.set('This result was not found or you do not have access to it.');
           } else if (error.code === 'RESULT_NOT_AVAILABLE') {
-            this.error.set('Results are available after you submit the exam.');
+            this.error.set('Results are available after you submit the exam and it closes.');
           } else {
             this.error.set(error.message || 'Could not load the result.');
           }

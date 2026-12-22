@@ -1,17 +1,7 @@
 import { Service } from '@angular/core';
-import { StoredSession } from '../models/auth.models';
+import type { SessionReadResult, SessionStorageResult, StoredSession } from '../models/auth.models';
 
 export const AUTH_SESSION_STORAGE_KEY = 'quizarena:auth:session';
-
-type SessionReadResult =
-  | { status: 'found'; session: StoredSession }
-  | { status: 'missing' }
-  | { status: 'invalid' }
-  | { status: 'error'; message: string };
-
-type SessionStorageResult =
-  | { success: true }
-  | { success: false; message: string };
 
 @Service()
 export class AuthStorageService {

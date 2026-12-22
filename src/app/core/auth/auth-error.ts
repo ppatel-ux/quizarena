@@ -1,10 +1,5 @@
 import { ApiError } from '../models/api-error.model';
-import type { SessionInvalidationReason } from '../models/auth.models';
-
-type RejectedSessionReason = Exclude<
-  SessionInvalidationReason,
-  'manual-logout' | 'local-expiration'
->;
+import type { RejectedSessionReason } from '../models/auth.models';
 
 export function getAuthRejectionReason(error: unknown): RejectedSessionReason | null {
   if (!(error instanceof ApiError)) return null;

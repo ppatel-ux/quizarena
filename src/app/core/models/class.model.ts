@@ -18,6 +18,13 @@ export interface ClassDetail extends ClassSummary {
   students: Student[];
 }
 
+export function hasActiveAssignedTeacher(
+  teacherIds: readonly number[],
+  teachers: readonly AuthUser[],
+): boolean {
+  return teachers.some((teacher) => teacher.active && teacherIds.includes(teacher.id));
+}
+
 export interface ClassListResponse {
   readonly data: readonly ClassSummary[];
   readonly meta: PaginationMeta;

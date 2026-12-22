@@ -6,8 +6,16 @@
 }
 
 h1 {
-  margin: 0 0 var(--qa-space-lg);
+  margin: 0;
   font: var(--qa-font-heading);
+}
+
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qa-space-md);
+  margin-bottom: var(--qa-space-lg);
 }
 
 .panel {
@@ -44,11 +52,16 @@ tbody th {
   min-width: 160px;
   overflow-wrap: anywhere;
 }
-span {
+.passed,
+.failed,
+.pending {
   display: inline-block;
   padding: 4px 10px;
   border-radius: 16px;
   font-weight: 500;
+}
+small {
+  color: var(--qa-color-text-secondary);
 }
 .passed {
   background: color-mix(in srgb, var(--qa-color-success) 12%, transparent);

@@ -1,23 +1,17 @@
 import { isRecord, isPositiveInteger, isDateString } from './api-validation';
-import { AssignedExamDetailResponse } from './assigned-exams.model';
+import type { ResultSummary } from './result.model';
 import type {
   AttemptAnswer,
+  AttemptAnswerFields,
   AttemptAnswerUpdate,
   AttemptQuestion,
   AttemptQuestionOption,
 } from './question.models';
 
-export type {
-  AttemptAnswer,
-  AttemptAnswerUpdate,
-  AttemptAnswerValue,
-  AttemptQuestion,
-  AttemptQuestionOption,
-  MultipleChoiceQuestion,
-  ShortTextQuestion,
-  SingleChoiceQuestion,
-  TrueFalseQuestion,
-} from './question.models';
+export interface NegativeMarkingSettings {
+  readonly enabled: boolean;
+  readonly deduction: number;
+}
 
 export interface AttemptExamSummary {
   readonly id: number;
@@ -27,18 +21,22 @@ export interface AttemptExamSummary {
   readonly passPercentage: number;
   readonly totalMarks: number;
   readonly questionCount: number;
-  readonly negativeMarking: {
-    readonly enabled: boolean;
-    readonly deduction: number;
-  };
+  readonly negativeMarking: NegativeMarkingSettings;
 }
 
-interface AttemptResponseBase {
+export type AttemptStatus = 'in-progress' | 'submitted';
+
+export interface AttemptSummary {
   readonly id: number;
-  readonly examId: number;
+  readonly status: AttemptStatus;
   readonly startedAt: string;
   readonly expiresAt: string;
   readonly submittedAt: string | null;
+  readonly result: ResultSummary | null;
+}
+
+interface AttemptResponseBase extends Pick<AttemptSummary, 'id' | 'startedAt' | 'expiresAt' | 'submittedAt'> {
+  readonly examId: number;
   readonly serverTime: string;
   readonly remainingSeconds: number;
   readonly exam: AttemptExamSummary;
@@ -59,8 +57,6 @@ export interface FinishedAttemptResponse extends AttemptResponseBase {
 
 export type StudentAttemptResponse = InProgressAttemptResponse | FinishedAttemptResponse;
 
-export type StudentExamDetailResponse = AssignedExamDetailResponse;
-
 export interface AttemptQuestionProgress {
   readonly questionId: number;
   readonly questionNumber: number;
@@ -69,23 +65,32 @@ export interface AttemptQuestionProgress {
   readonly isCurrent: boolean;
 }
 
-export interface AttemptSubmissionResponse {
-  readonly id: number;
+export interface AttemptSubmissionResponse extends AttemptSummary {
   readonly status: 'submitted';
-  readonly startedAt: string;
-  readonly expiresAt: string;
   readonly submittedAt: string;
-  readonly result: {
-    readonly score: number;
-    readonly totalMarks: number;
-    readonly percentage: number;
-    readonly passed: boolean;
-    readonly status: 'final' | 'pending-review';
-  } | null;
 }
 
 export interface AttemptSubmissionRequest {
   readonly answers: Readonly<Record<string, AttemptAnswerUpdate | null>>;
+}
+
+export type AttemptLifecycleStatus = 'idle' | AttemptStatus;
+export type AttemptLifecycleEvent = 'expired' | 'submitted';
+export type AttemptSubmissionStatus = 'idle' | 'confirming' | 'submitting' | 'failed' | 'submitted';
+export type TimerUrgency = 'normal' | 'warning' | 'critical' | 'expired';
+
+export interface AttemptRoute {
+  readonly examId: number | null;
+  readonly attemptId: number | null;
+  readonly key: string;
+}
+
+export interface AttemptInitializationRequest extends AttemptRoute {
+  readonly navigationResponse: unknown;
+}
+
+export interface NavigationAttemptContext {
+  readonly response: unknown;
 }
 
 function isNonNegativeNumber(value: unknown): value is number {
@@ -223,13 +228,7 @@ function parseAnswer(value: unknown, question: AttemptQuestion): AttemptAnswer |
     return null;
   }
 
-  const answer: {
-    optionIds?: readonly string[];
-    value?: boolean | null;
-    text?: string;
-    markedForReview?: boolean;
-    savedAt?: string;
-  } = {};
+  const answer: AttemptAnswerFields = {};
 
   const markedForReview = value['markedForReview'];
   if (markedForReview !== undefined) {

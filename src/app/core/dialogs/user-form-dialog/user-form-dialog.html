@@ -25,29 +25,6 @@
           </mat-select>
           <mat-error>{{ form.controls.role.getError('server') || 'Choose a role.' }}</mat-error>
         </mat-form-field>
-        @if (form.controls.role.value === 'student') {
-          <mat-form-field appearance="outline">
-            <mat-label>Class (optional)</mat-label>
-            <mat-select formControlName="classId" canSelectNullableOptions>
-              <mat-option [value]="null">Unassigned</mat-option>
-              @for (item of classes(); track item.id) {
-                <mat-option [value]="item.id" [disabled]="!item.teacherIds.length">
-                  {{ item.name }}{{ item.teacherIds.length ? '' : ' (assign a teacher first)' }}
-                </mat-option>
-              }
-            </mat-select>
-            <mat-error>{{ form.controls.classId.getError('server') }}</mat-error>
-          </mat-form-field>
-          @if (loadingClasses()) {
-            <p role="status">Loading classes…</p>
-          }
-          @if (classError()) {
-            <p role="alert">
-              Could not load classes.
-              <button mat-button type="button" (click)="loadClasses()">Retry</button>
-            </p>
-          }
-        }
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Password</mat-label>
           <input

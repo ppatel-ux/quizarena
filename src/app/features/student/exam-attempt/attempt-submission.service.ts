@@ -29,15 +29,9 @@ import { ExamTimerService } from './exam-timer/exam-timer.service';
 import {
   parseAttemptSubmissionResponse,
   parseStudentAttemptResponse,
+  AttemptSubmissionStatus,
 } from '../../../core/models/exam-attempt.model';
 import { StudentExamAttemptApiService } from './student-exam-attempt-api.service';
-
-type AttemptSubmissionStatus =
-  | 'idle'
-  | 'confirming'
-  | 'submitting'
-  | 'failed'
-  | 'submitted';
 
 const SUBMISSION_REQUEST_TIMEOUT_MS = 15000; // Timeout for submission requests before considering them failed and requiring user intervention.
 

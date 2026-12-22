@@ -1,5 +1,7 @@
 import type { AuthUser } from './auth.models';
 import type { PaginationMeta } from './pagination.model';
+import type { AttemptStatus } from './exam-attempt.model';
+import type { ResultStatus } from './result.model';
 
 export interface ExamStats {
   totalMarks: number;
@@ -15,14 +17,14 @@ export interface ExamStats {
 export interface StudentAttempt {
   attemptId: number | null;
   student: Pick<AuthUser, 'id' | 'name' | 'email' | 'className'>;
-  status: 'not-started' | 'in-progress' | 'submitted';
+  status: 'not-started' | AttemptStatus;
   submittedAt: string | null;
   timeTakenSeconds: number | null;
   score: number | null;
   totalMarks: number | null;
   percentage: number | null;
   passed: boolean | null;
-  resultStatus: 'final' | 'pending-review' | null;
+  resultStatus: ResultStatus | null;
   pendingReviewCount: number;
 }
 

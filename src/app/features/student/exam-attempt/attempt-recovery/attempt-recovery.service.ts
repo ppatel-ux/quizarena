@@ -14,18 +14,10 @@ import {
 import {
   ATTEMPT_RECOVERY_SCHEMA_VERSION,
   AttemptRecoveryRecord,
+  AttemptRecoveryStatus,
   parseAttemptRecoveryRecord,
 } from '../../../../core/models/attempt-recovery.model';
 import { AttemptRecoveryStorageService } from './attempt-recovery-storage.service';
-
-type AttemptRecoveryStatus =
-  | 'idle'
-  | 'checking'
-  | 'saved'
-  | 'writing'
-  | 'failed'
-  | 'conflict'
-  | 'unavailable';
 
 @Service()
 export class AttemptRecoveryService {

@@ -20,7 +20,6 @@ import {
 import { filter, map } from 'rxjs';
 
 import { AuthService } from '../../core/auth/auth.service';
-import { UserRole } from '../../core/models/auth.models';
 import {
   getRoleDefaultRoute,
   getRolePathPrefix
@@ -92,25 +91,6 @@ export class AppShell {
 
   constructor() {
     effect(() => {
-      const invalidation = this.auth.invalidationEvent();
-      // if the session was invalidated, check if the user is on a role route and redirect them to the login page
-
-      if (invalidation) {
-        if (this.isRoleRoute(this.router.url)) {
-          if (invalidation.reason === 'manual-logout') {
-            void this.router.navigateByUrl('/login');
-          } else {
-            void this.router.navigate(['/login'], {
-              queryParams: {
-                returnUrl: this.router.url
-              }
-            });
-          }
-        }
-
-        return;
-      }
-
       const state = this.auth.state();
 
       if (state.status !== 'authenticated') {
@@ -127,7 +107,8 @@ export class AppShell {
 
       if (accountChanged || currentPrefix !== rolePrefix) {
         void this.router.navigateByUrl(
-          getRoleDefaultRoute(state.user.role)
+          getRoleDefaultRoute(state.user.role),
+          { replaceUrl: true }
         );
       }
     });
@@ -186,14 +167,6 @@ export class AppShell {
 
   protected logout(): void {
     this.auth.logout();
-  }
-
-  private isRoleRoute(url: string): boolean {
-    const prefix = this.getCurrentRoutePrefix(url);
-
-    return Object.values(UserRole).some(
-      role => getRolePathPrefix(role) === prefix
-    );
   }
 
   private getCurrentRoutePrefix(url = this.router.url): string | null {
