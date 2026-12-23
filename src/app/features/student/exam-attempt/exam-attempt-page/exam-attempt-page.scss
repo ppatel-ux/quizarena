@@ -9,34 +9,14 @@
   display: grid;
   gap: var(--qa-space-lg);
   width: 100%;
-  max-width: 1200px;
-  margin-inline: auto;
   color: var(--qa-color-text);
 }
 
-.page-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--qa-space-md);
-}
-
-.page-header h1,
-.page-header p,
 .page-message h2,
 .page-message p,
 .attempt-summary h2,
 .completion-progress p {
   margin: 0;
-}
-
-.page-header h1 {
-  font: var(--qa-font-heading);
-}
-
-.page-header p {
-  margin-top: var(--qa-space-xs);
-  color: var(--qa-color-text-secondary);
 }
 
 .page-header a,

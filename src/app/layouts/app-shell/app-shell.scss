@@ -7,7 +7,7 @@
 .app-shell {
   display: flex;
   flex-direction: column;
-  min-height: 100dvh;
+  height: 100dvh;
   overflow: hidden;
   background: var(--qa-color-background);
   color: var(--qa-color-text);
@@ -31,18 +31,17 @@
 .app-toolbar {
   position: relative;
   z-index: 2;
-  display: flex;
-  gap: var(--qa-space-sm);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  flex-shrink: 0;
+  gap: var(--qa-space-lg);
   min-height: 64px;
   height: 64px;
   padding-inline: var(--qa-space-lg);
   border-bottom: 1px solid var(--qa-color-border);
   background: var(--qa-color-shell);
   color: var(--qa-color-text);
-}
-
-.mobile-menu-button {
-  display: none;
 }
 
 .brand {
@@ -53,77 +52,24 @@
   white-space: nowrap;
 }
 
-.toolbar-spacer {
-  flex: 1 1 auto;
-}
-
-.toolbar-icon-button svg {
-  display: block;
-  margin: auto;
-}
-
-.app-sidenav-container {
-  flex: 1 1 auto;
-  width: 100%;
-  height: calc(100dvh - 64px);
-  min-height: 296px;
-  background: var(--qa-color-background);
-  color: var(--qa-color-text);
-}
-
-.app-sidebar {
-  width: 264px;
-  max-width: calc(100vw - 56px);
-  padding: var(--qa-space-md);
-  border-right: 1px solid var(--qa-color-border);
-  background: var(--qa-color-shell);
-  color: var(--qa-color-text);
-}
-
-.sidebar-content {
+.role-navigation,
+.toolbar-actions {
   display: flex;
-  flex-direction: column;
-  gap: var(--qa-space-lg);
-  min-height: 100%;
-}
-
-.sidebar-user {
-  padding: var(--qa-space-sm) var(--qa-space-sm) var(--qa-space-md);
-  border-bottom: 1px solid var(--qa-color-border);
-  overflow-wrap: anywhere;
-}
-
-.sidebar-role {
-  color: var(--qa-color-text-secondary);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.sidebar-user h2 {
-  margin: var(--qa-space-xs) 0;
-  font: var(--qa-font-title);
-}
-
-.sidebar-user p {
-  margin: 0;
-  color: var(--qa-color-text-secondary);
-  overflow-wrap: anywhere;
-}
-
-.role-navigation {
-  display: grid;
-  align-content: start;
+  align-items: center;
   gap: var(--qa-space-xs);
 }
 
-.role-navigation a {
+.role-navigation {
   justify-content: flex-start;
-  min-height: 44px;
+  min-width: 0;
+}
+
+.role-navigation a {
+  min-height: 40px;
   border-radius: var(--qa-radius-md);
-  color: var(--qa-color-text);
-  text-align: left;
+  color: var(--qa-color-text-secondary);
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .role-navigation a.active {
@@ -132,12 +78,24 @@
   font-weight: 600;
 }
 
+.toolbar-icon-button svg {
+  display: block;
+  margin: auto;
+}
+
+.profile-button {
+  color: var(--qa-color-primary);
+}
+
 .app-content {
-  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
   min-width: 0;
-  min-height: 100%;
-  padding: clamp(var(--qa-space-md), 3vw, var(--qa-space-xl));
-  overflow-wrap: anywhere;
+  width: 100%;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding: var(--qa-space-lg);
+  overflow-wrap: break-word;
 }
 
 .session-status {
@@ -166,18 +124,32 @@
   outline-offset: 3px;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 640px) {
   .app-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--qa-space-xs);
-    padding-inline: var(--qa-space-sm);
-  }
-
-  .mobile-menu-button {
-    display: inline-flex;
+    height: auto;
+    padding: var(--qa-space-xs) var(--qa-space-md) var(--qa-space-sm);
   }
 
   .brand {
     font-size: 18px;
+  }
+
+  .toolbar-actions {
+    grid-column: 2;
+    grid-row: 1;
+    gap: 0;
+  }
+
+  .role-navigation {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .role-navigation a {
+    flex: 1;
+    justify-content: center;
   }
 
   .app-content {

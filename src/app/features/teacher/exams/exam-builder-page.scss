@@ -4,34 +4,11 @@
 
 .exam-builder {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--qa-space-lg);
-  max-width: 1120px;
-  margin: 0 auto;
   color: var(--qa-color-text);
 }
 
-.page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--qa-space-md);
-}
-
-.page-header h1 {
-  margin: 0;
-  font: var(--qa-font-heading);
-}
-
-.eyebrow {
-  margin: 0 0 var(--qa-space-xs);
-  color: var(--qa-color-primary);
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.page-description,
 .helper-text,
 .section-header p {
   margin: var(--qa-space-xs) 0 0;
@@ -40,11 +17,13 @@
 
 form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--qa-space-lg);
 }
 
 .form-section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--qa-space-md);
   padding: clamp(16px, 2.5vw, 24px);
   border: 1px solid var(--qa-color-border);
@@ -230,6 +209,16 @@ form {
   align-items: center;
   justify-content: flex-end;
   gap: var(--qa-space-sm);
+}
+
+@media (min-width: 1200px) {
+  .form-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .picker-filters {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 900px) {

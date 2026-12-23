@@ -5,33 +5,19 @@
 
 .assigned-exams-page {
   width: 100%;
-  max-width: 1200px;
-  margin-inline: auto;
   color: var(--qa-color-text);
 }
 
 .page-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--qa-space-md);
-  margin-bottom: var(--qa-space-xl);
+  margin-bottom: var(--qa-space-lg);
 }
 
-.page-header h1,
-.page-header p,
 .exam-section h2,
 .exam-card h3,
 .exam-card p {
   margin-top: 0;
 }
 
-.page-header h1 {
-  margin-bottom: var(--qa-space-xs);
-  font: var(--qa-font-heading);
-}
-
-.page-header p,
 .attempt-detail,
 .state-detail {
   color: var(--qa-color-text-secondary);
@@ -89,7 +75,7 @@
 
 .exam-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
   align-items: stretch;
   gap: var(--qa-space-md);
 }

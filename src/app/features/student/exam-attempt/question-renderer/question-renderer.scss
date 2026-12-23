@@ -39,6 +39,8 @@
 }
 
 .question-text {
+  max-width: 100ch;
+  line-height: 1.6;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }

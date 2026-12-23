@@ -1,143 +1,295 @@
 :host {
   display: block;
-  max-width: 1200px;
-  margin: auto;
-  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
-p,
-h1,
-h2,
-ul {
+h1, h2, h3, p {
   margin: 0;
 }
-p,
-nav span {
-  color: var(--qa-color-text-secondary);
-}
+
 h1 {
   font: var(--qa-font-heading);
-  margin-bottom: 16px;
 }
+
 h2 {
   font: var(--qa-font-title);
 }
+
 h3 {
-  margin: 24px 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.1rem;
 }
 
-form,
-.controls,
-li,
-nav button {
+p, small, .class-meta, thead {
+  color: var(--qa-color-text-secondary);
+}
+
+.class-header, .create-form, .student-controls, .teacher-actions, .message {
   display: flex;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
 }
 
-form,
-.controls {
-  margin: 16px 0;
-}
-form {
-  max-width: 560px;
-}
-mat-form-field {
-  flex: 1 1 240px;
-  min-width: 0;
-}
-button {
-  min-height: 44px;
+.class-header, .message {
+  justify-content: space-between;
 }
 
-.layout {
-  display: grid;
-  grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr);
-  align-items: start;
-  gap: 20px;
+.page-header {
+  margin-bottom: var(--qa-space-lg);
 }
-.panel {
+
+.create-form {
+  width: min(100%, 470px);
+}
+
+mat-form-field {
+  min-width: 0;
+  width: 100%;
+}
+
+.create-form mat-form-field, .student-controls mat-form-field {
+  flex: 1 1 180px;
+}
+
+.class-workspace {
+  display: grid;
+  grid-template-columns: 310px minmax(0, 1fr);
   border: 1px solid var(--qa-color-border);
   border-radius: var(--qa-radius-lg);
-  padding: 20px;
   background: var(--qa-color-surface);
+  overflow: hidden;
 }
-.class-header {
+
+.class-directory {
+  min-width: 0;
+  padding: 16px;
+  border-right: 1px solid var(--qa-color-border);
+  background: color-mix(in srgb, var(--qa-color-surface-raised) 40%, var(--qa-color-surface));
+}
+
+.directory-header {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.directory-header h2 {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px;
+  font-size: 1.1rem;
+  font-weight: 600;
 }
-nav {
-  max-height: 65vh;
+
+.count {
+  display: inline-flex;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--qa-color-surface-raised);
+  color: var(--qa-color-text-secondary);
+  font: var(--qa-font-body);
+  font-weight: 600;
+}
+
+.class-list {
+  display: grid;
+  gap: 4px;
+  max-height: min(58vh, 560px);
   overflow: auto;
 }
-nav button,
-li {
-  justify-content: space-between;
-}
-nav button {
+
+.class-row {
+  display: grid;
+  gap: 5px;
   width: 100%;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  background: transparent;
-  color: inherit;
-  margin-top: 8px;
   padding: 12px;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: var(--qa-radius-md);
+  background: transparent;
+  color: var(--qa-color-text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
 }
-@media (hover: hover) and (pointer: fine) {
-  nav button:hover {
-    background: var(--qa-color-surface-raised);
-  }
-}
-nav button[aria-current] {
+
+.class-row[aria-current] {
   background: var(--qa-color-primary-container);
   color: var(--qa-color-on-primary-container);
 }
-nav button[aria-current] span {
-  color: inherit;
-}
-ul {
-  padding: 0;
-}
-li {
-  padding: 12px 0;
-  border-top: 1px solid var(--qa-color-border);
-}
 
-.selected-teachers {
+.class-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
+  font-size: .85rem;
 }
 
-.selected-teachers li {
-  display: block;
+.class-row[aria-current] .class-meta {
+  color: inherit;
+}
+
+@media (hover: hover) {
+  .class-row:not([aria-current]):hover {
+    background: var(--qa-color-surface-raised);
+  }
+}
+
+.class-directory mat-paginator {
+  background: transparent;
+  margin-top: 8px;
+}
+
+.class-detail {
   min-width: 0;
-  max-width: 100%;
-  padding: 8px 12px;
+  padding: 24px;
+}
+
+.class-header {
+  align-items: flex-start;
+  padding-bottom: 22px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--qa-color-border);
+}
+
+.class-header p {
+  margin-top: 6px;
+}
+
+.delete-area {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+}
+
+.members-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+
+.members-section {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+
+.teacher-actions {
+  justify-content: flex-end;
+}
+
+.unsaved-label {
+  margin-right: auto;
+  color: var(--qa-color-warning);
+  font-size: .85rem;
+}
+
+.member-scroll {
+  max-height: 300px;
+  overflow-y: scroll;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--mat-sys-outline) var(--qa-color-surface-raised);
+  border-top: 1px solid var(--qa-color-border);
+  border-bottom: 1px solid var(--qa-color-border);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th, td {
+  padding: 11px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--qa-color-border);
+  vertical-align: middle;
+}
+
+thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--qa-color-surface-raised);
+  font-size: .82rem;
+  font-weight: 600;
+}
+
+tbody th {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.account-status, .remove-cell {
+  white-space: nowrap;
+}
+
+.status-cell {
+  width: 112px;
+}
+
+.remove-cell {
+  width: 1%;
+  padding-block: 4px;
+}
+
+.empty {
+  padding: 12px;
+  color: var(--qa-color-text-secondary);
+}
+
+.assignment-empty {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding-block: 0;
+}
+
+.message {
+  padding: 16px;
   border: 1px solid var(--qa-color-border);
   border-radius: var(--qa-radius-md);
-  background: var(--qa-color-surface-raised);
+  background: var(--qa-color-surface);
 }
 
-.account-status {
-  margin-inline-start: 8px;
-}
+@media (max-width: 1180px) {
+  .class-workspace {
+    grid-template-columns: 270px minmax(0, 1fr);
+  }
 
-@media (max-width: 800px) {
-  .layout {
+  .members-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  nav {
-    max-height: 240px;
+}
+
+@media (max-width: 720px) {
+  .class-workspace {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .panel {
+
+  .class-directory {
+    border-right: 0;
+    border-bottom: 1px solid var(--qa-color-border);
+  }
+
+  .class-list {
+    max-height: 260px;
+  }
+
+  .class-detail {
     padding: 16px;
   }
+
+  .delete-area {
+    justify-items: start;
+  }
+
 }

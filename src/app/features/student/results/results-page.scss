@@ -1,12 +1,13 @@
 :host {
   display: block;
-  max-width: 1040px;
-  margin: auto;
   color: var(--qa-color-text);
   overflow-wrap: anywhere;
 }
 
-header,
+.page-header {
+  margin-bottom: var(--qa-space-lg);
+}
+
 h2 {
   margin: 24px 0 16px;
 }
@@ -23,7 +24,6 @@ h2,
 dd {
   font: var(--qa-font-title);
 }
-header p,
 dt {
   color: var(--qa-color-text-secondary);
   margin: 6px 0;
@@ -40,7 +40,6 @@ dt {
   display: grid;
   justify-items: center;
   gap: 16px;
-  margin-top: 20px;
   text-align: center;
 }
 dl,

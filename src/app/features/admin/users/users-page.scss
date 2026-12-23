@@ -2,35 +2,34 @@
 
 :host {
   display: block;
-  max-width: 1200px;
-  margin: auto;
 }
 
-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 24px;
+.page-header {
+  margin-bottom: var(--qa-space-lg);
 }
 
-p,
-h1 {
+p {
   margin: 0;
 }
 p {
   color: var(--qa-color-text-secondary);
 }
-h1 {
-  font: var(--qa-font-heading);
-}
 
 .filters {
+  display: grid;
+  grid-template-columns: minmax(0, 540px) minmax(0, 220px);
+  gap: 12px;
   margin: 20px 0 16px;
 }
-mat-form-field {
+.filters mat-form-field {
   width: 100%;
-  max-width: 540px;
+  min-width: 0;
+}
+
+@media (max-width: 600px) {
+  .filters {
+    grid-template-columns: 1fr;
+  }
 }
 
 .panel {
@@ -71,6 +70,18 @@ td.class-names {
   min-width: 140px;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+.assigned-classes-action {
+  white-space: nowrap;
+  @include mat.button-overrides((
+    outlined-container-shape: var(--qa-radius-md),
+    outlined-container-height: 36px,
+    outlined-horizontal-padding: 12px,
+    outlined-label-text-tracking: 0
+  ));
+}
+.unassigned {
+  color: var(--qa-color-text-secondary);
 }
 .user-actions {
   display: flex;

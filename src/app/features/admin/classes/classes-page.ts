@@ -9,6 +9,7 @@ import {
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatInputModule } from '@angular/material/input';
+import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -28,6 +29,7 @@ import { ClassesApiService } from './classes-api.service';
     ReactiveFormsModule,
     MatButtonModule,
     MatInputModule,
+    MatPaginatorModule,
     MatProgressBarModule,
     MatSelectModule,
   ],
@@ -42,6 +44,24 @@ export class ClassesPage {
 
   readonly classes = signal<ClassSummary[]>([]);
   readonly selected = signal<ClassDetail | null>(null);
+  readonly classSearch = signal('');
+  readonly classPage = signal(0);
+  readonly classPageSize = 10;
+  readonly filteredClasses = computed(() => {
+    const search = this.classSearch().trim().toLowerCase();
+    return this.classes().filter((group) => group.name.toLowerCase().includes(search));
+  });
+  readonly visibleClasses = computed(() => {
+    const start = this.classPage() * this.classPageSize;
+    return this.filteredClasses().slice(start, start + this.classPageSize);
+  });
+  readonly studentSearch = signal('');
+  readonly visibleStudents = computed(() => {
+    const search = this.studentSearch().trim().toLowerCase();
+    return (this.selected()?.students ?? []).filter(
+      (student) => student.name.toLowerCase().includes(search) || student.email.toLowerCase().includes(search),
+    );
+  });
   readonly teachers = signal<AuthUser[]>([]);
   readonly teacherOptions = computed(() =>
     this.teachers().filter(
@@ -76,6 +96,7 @@ export class ClassesPage {
           this.api.people('student', this.destroyRef),
         ]);
         this.classes.set(classes);
+        this.searchClasses('');
         this.teachers.set(teachers);
         this.available.set(students);
       }
@@ -94,10 +115,28 @@ export class ClassesPage {
   }
 
   private showClass(detail: ClassDetail) {
+    if (this.selected()?.id !== detail.id) this.studentSearch.set('');
     this.selected.set(detail);
     this.teacherIds.reset([...detail.teacherIds]);
     this.classes.update((items) => items.map((item) => (item.id === detail.id ? detail : item)));
     this.student.reset();
+  }
+
+  searchClasses(search: string): void {
+    this.classSearch.set(search);
+    this.classPage.set(0);
+  }
+
+  changeClassPage(event: PageEvent): void {
+    this.classPage.set(event.pageIndex);
+  }
+
+  selectedTeachers(): AuthUser[] {
+    return this.teacherOptions().filter((teacher) => this.teacherIds.value.includes(teacher.id));
+  }
+
+  discardTeacherChanges(group: ClassDetail): void {
+    this.teacherIds.reset([...group.teacherIds]);
   }
 
   personLabel(person: Student, people: readonly Student[]): string {
@@ -131,6 +170,9 @@ export class ClassesPage {
       this.classes.update((items) =>
         [...items, created].sort((a, b) => a.name.localeCompare(b.name)),
       );
+      this.classSearch.set('');
+      const index = this.classes().findIndex((group) => group.id === created.id);
+      this.classPage.set(Math.floor(index / this.classPageSize));
       this.showClass(created);
     } catch (error) {
       if (this.destroyRef.destroyed) return;
@@ -154,10 +196,7 @@ export class ClassesPage {
   async assignTeachers(group: ClassDetail) {
     if (this.busy() || !this.teachersChanged(group)) return;
     const ids = this.teacherIds.value;
-    if (group.studentCount && !hasActiveAssignedTeacher(ids, this.teachers())) {
-      this.notifications.error('Keep at least one active teacher while students are enrolled.');
-      return;
-    }
+    if (!this.validateTeacherAssignment(group, ids)) return;
     const names = this.teacherOptions()
       .filter((t) => ids.includes(t.id))
       .map((t) => this.personLabel(t, this.teacherOptions()));
@@ -170,6 +209,33 @@ export class ClassesPage {
       this.api.assignTeachers(group.id, ids),
       !ids.length,
     );
+  }
+
+  async removeTeacher(group: ClassDetail, teacher: AuthUser) {
+    if (this.busy()) return;
+    const ids = this.teacherIds.value.filter((id) => id !== teacher.id);
+
+    // Keep existing unsaved selection changes together until Save teachers is clicked.
+    if (this.teachersChanged(group)) {
+      this.teacherIds.setValue(ids);
+      return;
+    }
+
+    if (!this.validateTeacherAssignment(group, ids)) return;
+    await this.confirm(
+      'Remove teacher',
+      'Remove ' + this.personLabel(teacher, this.teacherOptions()) + ' from ' + group.name + '?',
+      this.api.assignTeachers(group.id, ids),
+      true,
+    );
+  }
+
+  private validateTeacherAssignment(group: ClassDetail, ids: number[]): boolean {
+    if (group.studentCount && !hasActiveAssignedTeacher(ids, this.teachers())) {
+      this.notifications.error('Keep at least one active teacher while students are enrolled.');
+      return false;
+    }
+    return true;
   }
 
   async deleteClass(group: ClassDetail) {
@@ -187,6 +253,8 @@ export class ClassesPage {
       await firstValueFrom(this.api.delete(group.id).pipe(takeUntilDestroyed(this.destroyRef)));
       this.classes.update(items => items.filter(item => item.id !== group.id));
       this.selected.set(null);
+      this.studentSearch.set('');
+      this.searchClasses('');
       this.teacherIds.reset();
       this.student.reset();
       this.notifications.success('Class deleted.');

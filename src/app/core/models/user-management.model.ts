@@ -32,5 +32,5 @@ export interface UserListResponse {
 
 export interface UserTab {
   label: string;
-  role: NewUser['role'] | '';
+  role: NewUser['role'];
 }

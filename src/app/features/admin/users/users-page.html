@@ -1,9 +1,6 @@
 <section aria-labelledby="users-title">
-  <header>
-    <div>
-      <p>Admin workspace</p>
-      <h1 id="users-title">Users</h1>
-    </div>
+  <header class="page-header">
+    <h1 id="users-title">Users</h1>
     <button mat-flat-button class="add-action" (click)="openForm()" [disabled]="changingStatus()">
       <span class="add-label">Add user</span>
     </button>
@@ -28,9 +25,17 @@
         <mat-label>Search by name or email</mat-label>
         <input matInput type="search" [formControl]="search" autocomplete="off" />
       </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Status</mat-label>
+        <mat-select [formControl]="statusControl">
+          <mat-option value="all">All</mat-option>
+          <mat-option [value]="true">Active</mat-option>
+          <mat-option [value]="false">Inactive</mat-option>
+        </mat-select>
+      </mat-form-field>
     </div>
 
-    @if (role() !== 'student' && teacherClassesError()) {
+    @if (role() === 'teacher' && teacherClassesError()) {
       <p role="alert">
         Could not load teacher class assignments.
         <button mat-button (click)="loadTeacherClasses()">Retry</button>
@@ -60,7 +65,6 @@
               <tr>
                 <th mat-sort-header="name">Name</th>
                 <th mat-sort-header="email">Email</th>
-                <th mat-sort-header="role">Role</th>
                 <th>Classes</th>
                 <th mat-sort-header="createdAt">Created</th>
                 <th>Status</th>
@@ -72,8 +76,29 @@
                 <tr>
                   <th scope="row">{{ user.name }}</th>
                   <td>{{ user.email }}</td>
-                  <td>{{ user.role | titlecase }}</td>
-                  <td class="class-names">{{ classNames(user) }}</td>
+                  <td class="class-names">
+                    @if (user.role === 'student') {
+                      {{ user.className || 'Unassigned' }}
+                    } @else if (teacherClasses() === null) {
+                      {{ teacherClassesError() ? 'Unavailable' : 'Loading…' }}
+                    } @else {
+                      @let classes = assignedClasses(user.id);
+                      @if (classes.length) {
+                        <button
+                          mat-stroked-button
+                          type="button"
+                          class="assigned-classes-action"
+                          (click)="openAssignedClasses(classes)"
+                          [attr.aria-label]="'View ' + classes.length + (classes.length === 1 ? ' assigned class for ' : ' assigned classes for ') + user.name"
+                        >
+                          {{ classes.length }} {{ classes.length === 1 ? 'class' : 'classes' }}
+                          <span aria-hidden="true">↗</span>
+                        </button>
+                      } @else {
+                        <span class="unassigned">Unassigned</span>
+                      }
+                    }
+                  </td>
                   <td>{{ user.createdAt | date: 'mediumDate' }}</td>
                   <td>
                     <span class="account-status" [class.active]="user.active">{{
@@ -125,9 +150,9 @@
                 </tr>
               } @empty {
                 <tr>
-                  <td class="message" colspan="7" role="status">
+                  <td class="message" colspan="6" role="status">
                     {{
-                      loading() ? 'Loading users…' : 'No users match your search or role filter.'
+                      loading() ? 'Loading users…' : 'No users match your filters.'
                     }}
                   </td>
                 </tr>

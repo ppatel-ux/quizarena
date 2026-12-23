@@ -1,23 +1,18 @@
-import { BreakpointObserver } from '@angular/cdk/layout';
 import {
   Component,
   computed,
   effect,
-  inject,
-  signal
+  inject
 } from '@angular/core';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { MatSidenavModule } from '@angular/material/sidenav';
 import { MatToolbarModule } from '@angular/material/toolbar';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import {
-  NavigationEnd,
   Router,
   RouterLink,
   RouterLinkActive,
   RouterOutlet
 } from '@angular/router';
-import { filter, map } from 'rxjs';
 
 import { AuthService } from '../../core/auth/auth.service';
 import { getRoleDefaultRoute } from '../../core/routing/return-url';
@@ -31,8 +26,8 @@ import {
   selector: 'app-shell',
   imports: [
     MatButtonModule,
-    MatSidenavModule,
     MatToolbarModule,
+    MatTooltipModule,
     RouterLink,
     RouterLinkActive,
     RouterOutlet
@@ -43,33 +38,11 @@ import {
 export class AppShell {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
-  private readonly breakpointObserver = inject(BreakpointObserver);  // to observe the screen size and determine if the device is a handset or not
   private readonly themeService = inject(ThemeService);
-
-  private readonly handsetQuery = '(max-width: 767px)';
-  private readonly _mobileNavigationOpen = signal(false);
 
   protected readonly authState = this.auth.state;
   protected readonly currentUser = this.auth.currentUser;
   protected readonly isDarkTheme = this.themeService.isDark;
-  protected readonly mobileNavigationOpen =
-    this._mobileNavigationOpen.asReadonly();
-  protected readonly isHandset = toSignal(
-    this.breakpointObserver
-      .observe(this.handsetQuery)
-      .pipe(map(state => state.matches)),
-    {
-      initialValue: this.breakpointObserver.isMatched(
-        this.handsetQuery
-      )
-    }
-  );
-  protected readonly sidenavMode = computed(
-    () => this.isHandset() ? 'over' : 'side' // if the device is a handset, the sidenav will be in 'over' mode, otherwise it will be in 'side' mode
-  );
-  protected readonly sidenavOpened = computed(
-    () => !this.isHandset() || this.mobileNavigationOpen() // if the device is not a handset, the sidenav will be opened, otherwise it will be opened only if the mobile navigation is open
-  );
   protected readonly navigationItems = computed(() => {
     const user = this.currentUser();
 
@@ -109,36 +82,6 @@ export class AppShell {
         );
       }
     });
-
-    effect(() => {
-      if (this.isHandset()) {
-        this._mobileNavigationOpen.set(false);
-      }
-    });
-
-    this.router.events
-      .pipe(
-        filter(
-          (event): event is NavigationEnd =>
-            event instanceof NavigationEnd
-        ),
-        takeUntilDestroyed()
-      )
-      .subscribe(() => {
-        if (this.isHandset()) {
-          this._mobileNavigationOpen.set(false);
-        }
-      });
-  }
-
-  protected toggleMobileNavigation(): void {
-    this._mobileNavigationOpen.update(open => !open);
-  }
-
-  protected onSidenavOpenedChange(opened: boolean): void {
-    if (this.isHandset()) {
-      this._mobileNavigationOpen.set(opened);
-    }
   }
 
   protected toggleTheme(): void {

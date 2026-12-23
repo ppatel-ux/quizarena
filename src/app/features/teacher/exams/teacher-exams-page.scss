@@ -6,35 +6,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--qa-space-lg);
-  max-width: 1600px;
-  margin: 0 auto;
   color: var(--qa-color-text);
-}
-
-.page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--qa-space-lg);
-}
-
-.page-header h1 {
-  margin: 0;
-  font: var(--qa-font-heading);
-}
-
-.eyebrow {
-  margin: 0 0 var(--qa-space-xs);
-  color: var(--qa-color-primary);
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.page-description {
-  margin: var(--qa-space-xs) 0 0;
-  color: var(--qa-color-text-secondary);
 }
 
 .filters {

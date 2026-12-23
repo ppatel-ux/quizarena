@@ -18,6 +18,40 @@ body {
   box-sizing: border-box;
 }
 
+.app-content > router-outlet + * {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--qa-space-md);
+}
+
+.page-header h1 {
+  margin: 0;
+  font: var(--qa-font-heading);
+}
+
+.page-header > div {
+  min-width: 0;
+}
+
+.page-header p {
+  margin: var(--qa-space-xs) 0 0;
+  color: var(--qa-color-text-secondary);
+  max-width: 80ch;
+}
+
+.app-content table thead th {
+  color: var(--qa-color-text-secondary);
+  font-weight: 600;
+}
+
 .account-status {
   display: inline-flex;
   align-items: center;
@@ -107,6 +141,20 @@ table.teacher-table .mat-mdc-header-cell {
 
 button.action-button {
   min-width: 120px;
+}
+
+.qa-profile-tooltip .mat-mdc-tooltip-surface {
+  max-width: min(320px, calc(100vw - 32px));
+  padding: 10px 14px;
+  border: 1px solid var(--qa-color-border);
+  border-radius: var(--qa-radius-md);
+  background: var(--qa-color-surface);
+  color: var(--qa-color-text);
+  box-shadow: var(--qa-shadow-md);
+  font: var(--qa-font-body);
+  text-align: left;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -1,4 +1,4 @@
-import { DatePipe, TitleCasePipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -7,6 +7,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSelectModule } from '@angular/material/select';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTabsModule } from '@angular/material/tabs';
 import { catchError, debounceTime, EMPTY, finalize, firstValueFrom, Subject, switchMap } from 'rxjs';
@@ -18,6 +19,7 @@ import { NotificationService } from '../../../core/services/notification.service
 import { closeDialogOnDestroy } from '../../../core/dialogs/page-dialog';
 import { ConfirmationDialogData } from '../../../core/models/confirmation-dialog.model';
 import { ConfirmationDialog } from '../../../core/dialogs/confirmation-dialog';
+import { TeacherClassesDialog } from '../../../core/dialogs/teacher-classes-dialog';
 import { UserFormDialog } from '../../../core/dialogs/user-form-dialog/user-form-dialog';
 import { UsersApiService } from './users-api.service';
 import { ClassesApiService } from '../classes/classes-api.service';
@@ -26,12 +28,12 @@ import { ClassesApiService } from '../classes/classes-api.service';
   selector: 'app-users-page',
   imports: [
     DatePipe,
-    TitleCasePipe,
     ReactiveFormsModule,
     MatButtonModule,
     MatInputModule,
     MatPaginatorModule,
     MatProgressBarModule,
+    MatSelectModule,
     MatSortModule,
     MatTabsModule,
   ],
@@ -47,14 +49,14 @@ export class UsersPage {
   private readonly loadRequests = new Subject<number>();
 
   readonly search = new FormControl('', { nonNullable: true });
-  readonly role = signal<NewUser['role'] | ''>('');
+  readonly statusControl = new FormControl<boolean | 'all'>(true, { nonNullable: true });
+  readonly role = signal<NewUser['role']>(UserRole.Teacher);
   readonly tabs: UserTab[] = [
-    { label: 'All users', role: '' },
     { label: 'Teachers', role: UserRole.Teacher },
     { label: 'Students', role: UserRole.Student },
   ];
   readonly users = signal<AuthUser[]>([]);
-  private readonly teacherClasses = signal<ClassSummary[] | null>(null);
+  readonly teacherClasses = signal<ClassSummary[] | null>(null);
   readonly loadingTeacherClasses = signal(false);
   readonly teacherClassesError = signal(false);
   readonly total = signal(0);
@@ -80,12 +82,22 @@ export class UsersPage {
     this.search.valueChanges
       .pipe(debounceTime(300), takeUntilDestroyed())
       .subscribe(() => this.load(0));
+    this.statusControl.valueChanges
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        this.users.set([]);
+        this.total.set(0);
+        this.load(0);
+      });
     this.load();
   }
 
-  selectRole(role: NewUser['role'] | '') {
+  selectRole(role: NewUser['role']) {
     if (this.role() === role) return;
     this.role.set(role);
+    this.statusControl.setValue(true, { emitEvent: false });
+    this.users.set([]);
+    this.total.set(0);
     this.load(0);
   }
 
@@ -111,20 +123,22 @@ export class UsersPage {
     }
   }
 
-  classNames(user: AuthUser): string {
-    if (user.role === UserRole.Student) return user.className || 'Unassigned';
-    if (user.role !== UserRole.Teacher) return '—';
+  assignedClasses(teacherId: number): ClassSummary[] {
+    return (this.teacherClasses() ?? []).filter((group) => group.teacherIds.includes(teacherId));
+  }
 
-    const classes = this.teacherClasses();
-    if (!classes) return this.teacherClassesError() ? 'Unavailable' : 'Loading…';
-
-    return classes
-      .filter(group => group.teacherIds.includes(user.id))
-      .map(group => group.name)
-      .join(', ') || 'Unassigned';
+  openAssignedClasses(classes: ClassSummary[]) {
+    closeDialogOnDestroy(
+      this.dialog.open<TeacherClassesDialog, readonly ClassSummary[]>(TeacherClassesDialog, {
+        data: classes,
+        width: '440px', maxWidth: '94vw',
+      }),
+      this.destroyRef,
+    );
   }
 
   private fetchUsers(pageIndex: number) {
+    const status = this.statusControl.value;
     this.pageIndex = pageIndex;
     this.loading.set(true);
     this.error.set('');
@@ -132,6 +146,7 @@ export class UsersPage {
       .list({
         q: this.search.value.trim(),
         role: this.role(),
+        ...(status === 'all' ? {} : { active: status }),
         sort: this.sort.active,
         order: this.sort.direction,
         page: pageIndex + 1,
@@ -149,7 +164,7 @@ export class UsersPage {
   async openForm(user: AuthUser | null = null) {
     const dialog = closeDialogOnDestroy(
       this.dialog.open<UserFormDialog, UserFormData, AuthUser>(UserFormDialog, {
-        data: { user, initialRole: this.role() || UserRole.Student },
+        data: { user, initialRole: this.role() },
         width: '460px', maxWidth: '94vw',
       }),
       this.destroyRef,
@@ -163,10 +178,15 @@ export class UsersPage {
     if (user) {
       this.load();
     } else {
-      this.role.set(saved.role === UserRole.Teacher ? UserRole.Teacher : UserRole.Student);
       this.search.setValue('', { emitEvent: false });
       this.sort = { active: 'createdAt', direction: 'desc' };
-      this.load(0);
+      const role = saved.role === UserRole.Teacher ? UserRole.Teacher : UserRole.Student;
+      if (this.role() === role) {
+        this.statusControl.setValue(true, { emitEvent: false });
+        this.load(0);
+      } else {
+        this.selectRole(role);
+      }
     }
   }
 
@@ -223,7 +243,7 @@ export class UsersPage {
       );
       if (!updated || this.destroyRef.destroyed) return;
       this.notifications.success(updated.active ? 'User reactivated.' : 'User deactivated.');
-      this.load();
+      this.load(0);
     } catch (error) {
       if (!this.destroyRef.destroyed) {
         this.notifications.error(

@@ -1,13 +1,25 @@
-<a mat-button routerLink="/student/exams">Back to exams</a>
+<header class="page-header">
+  <div>
+    @if (error()) {
+      <h1>Result unavailable</h1>
+    } @else if (releaseAt()) {
+      <h1>Exam submitted</h1>
+    } @else if (result(); as exam) {
+      <h1>{{ exam.examTitle }}</h1>
+      <p>Submitted {{ exam.submittedAt | date: 'medium' }}</p>
+    } @else {
+      <h1>Exam result</h1>
+    }
+  </div>
+  <a mat-button routerLink="/student/exams">Back to exams</a>
+</header>
 @if (error()) {
   <section class="message" role="alert">
-    <h1>Result unavailable</h1>
     <p>{{ error() }}</p>
     <button mat-stroked-button (click)="load()">Try again</button>
   </section>
 } @else if (releaseAt(); as closingTime) {
   <section class="message" role="status">
-    <h1>Exam submitted</h1>
     <p>
       Your exam was submitted successfully. Results will be available after the exam closes on
       {{ closingTime | date: 'medium' }}.
@@ -16,10 +28,6 @@
   </section>
 } @else if (result(); as exam) {
   @let pending = exam.resultStatus === 'pending-review';
-  <header>
-    <h1>{{ exam.examTitle }}</h1>
-    <p>Submitted {{ exam.submittedAt | date: 'medium' }}</p>
-  </header>
 
   <section class="summary" aria-label="Exam result">
     <dl>

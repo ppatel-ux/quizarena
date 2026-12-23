@@ -1,150 +1,230 @@
-<section aria-labelledby="classes-title" [attr.aria-busy]="busy()">
-  <p>Admin workspace</p>
-  <h1 id="classes-title">Classes</h1>
+<section class="classes-page" aria-labelledby="classes-title" [attr.aria-busy]="busy()">
   @if (busy()) {
     <mat-progress-bar mode="indeterminate" aria-label="Updating classes" />
   }
+
   <div [inert]="busy()">
-    <form [formGroup]="createForm" #form="ngForm" (ngSubmit)="create(form)">
-      <mat-form-field appearance="outline" subscriptSizing="dynamic">
-        <mat-label>Class name</mat-label>
-        <input matInput formControlName="name" autocomplete="off" required />
-        <mat-error>{{ name.getError('server') || 'Enter 2 to 40 characters.' }}</mat-error>
-      </mat-form-field>
-      <button mat-flat-button class="add-action" type="submit" [disabled]="busy() || !!error()">
-        <span class="add-label">Create class</span>
-      </button>
-    </form>
+    <header class="page-header">
+      <h1 id="classes-title">Classes</h1>
+      <form class="create-form" [formGroup]="createForm" #form="ngForm" (ngSubmit)="create(form)">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Class name</mat-label>
+          <input matInput formControlName="name" autocomplete="off" required />
+          <mat-error>{{ name.getError('server') || 'Enter 2 to 40 characters.' }}</mat-error>
+        </mat-form-field>
+        <button mat-flat-button class="add-action" type="submit" [disabled]="busy() || !!error()">
+          <span class="add-label">Create class</span>
+        </button>
+      </form>
+    </header>
 
     @if (error()) {
-      <div class="panel" role="alert">
-        {{ error() }} <button mat-button (click)="load()">Retry</button>
+      <div class="message" role="alert">
+        <span>{{ error() }}</span>
+        <button mat-stroked-button type="button" (click)="load()">Retry</button>
       </div>
     } @else if (selected(); as group) {
-      <div class="layout">
-        <nav class="panel" aria-label="All classes">
-          <h2>All classes ({{ classes().length }})</h2>
-          @for (item of classes(); track item.id) {
-            <button
-              type="button"
-              [attr.aria-current]="item.id === group.id ? 'true' : null"
-              (click)="load(item.id)"
-            >
-              <strong>{{ item.name }}</strong>
-              <span
-                >{{ item.studentCount }}
-                {{ item.studentCount === 1 ? 'student' : 'students' }}</span
+      <div class="class-workspace">
+        <nav class="class-directory" aria-label="All classes">
+          <div class="directory-header">
+            <h2>All classes <span class="count">{{ classes().length }}</span></h2>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Search classes</mat-label>
+              <input matInput type="search" #classSearchInput [value]="classSearch()"
+                (input)="searchClasses(classSearchInput.value)" autocomplete="off" />
+            </mat-form-field>
+          </div>
+
+          <div class="class-list" aria-label="Matching classes">
+            @for (item of visibleClasses(); track item.id) {
+              <button
+                type="button"
+                class="class-row"
+                [attr.aria-current]="item.id === group.id ? 'true' : null"
+                (click)="load(item.id)"
               >
-            </button>
+                <strong>{{ item.name }}</strong>
+                <span class="class-meta">
+                  {{ item.teacherIds.length }} {{ item.teacherIds.length === 1 ? 'teacher' : 'teachers' }}
+                  <span aria-hidden="true">·</span>
+                  {{ item.studentCount }} {{ item.studentCount === 1 ? 'student' : 'students' }}
+                </span>
+              </button>
+            } @empty {
+              <p class="empty">No classes match your search.</p>
+            }
+          </div>
+
+          @if (filteredClasses().length > classPageSize) {
+            <mat-paginator
+              aria-label="Class pages"
+              [length]="filteredClasses().length"
+              [pageIndex]="classPage()"
+              [pageSize]="classPageSize"
+              hidePageSize
+              (page)="changeClassPage($event)"
+            />
           }
         </nav>
-        <article class="panel">
-          <div class="class-header">
-            <h2>{{ group.name }}</h2>
-            <button
-              mat-stroked-button
-              type="button"
-              class="danger-action"
-              [disabled]="group.studentCount > 0"
-              (click)="deleteClass(group)"
-            >
-              Delete class
-            </button>
-          </div>
-          @if (group.studentCount) {
-            <p>Remove enrolled students before deleting this class.</p>
-          }
-          <h3>Teachers</h3>
-          <div class="controls">
-            <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <mat-label>Assigned teachers</mat-label>
-              <mat-select multiple [formControl]="teacherIds">
-                <mat-select-trigger>
-                  {{ teacherIds.value.length }}
-                  {{ teacherIds.value.length === 1 ? 'teacher' : 'teachers' }} selected
-                </mat-select-trigger>
-                @for (teacher of teacherOptions(); track teacher.id) {
-                  <mat-option [value]="teacher.id">
-                    {{ personLabel(teacher, teacherOptions()) }}
-                    @if (!teacher.active) {
-                      (Inactive)
-                    }
-                  </mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
-            @if (teachersChanged(group)) {
-              <button mat-flat-button class="action-button success-action" type="button" (click)="assignTeachers(group)">
-                Save teachers
-              </button>
-            }
-          </div>
-          @if (!teacherOptions().length) {
-            <p>No active teacher accounts are available.</p>
-          } @else if (teacherIds.value.length) {
-            <ul class="selected-teachers" aria-label="Selected teachers">
-              @for (teacher of teacherOptions(); track teacher.id) {
-                @if (teacherIds.value.includes(teacher.id)) {
-                  <li>
-                    {{ personLabel(teacher, teacherOptions()) }}
-                    <span class="account-status" [class.active]="teacher.active">
-                      {{ teacher.active ? 'Active' : 'Inactive' }}
-                    </span>
-                  </li>
-                }
-              }
-            </ul>
-          }
-          <h3>Students ({{ group.studentCount }})</h3>
-          <p>
-            Students can belong to one class. Remove them from their current class before adding
-            them here.
-          </p>
-          @if (!hasActiveTeacher(group)) {
-            <p>Assign or reactivate at least one teacher before adding students.</p>
-          } @else if (available().length) {
-            <div class="controls">
-              <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>Unassigned student</mat-label>
-                <mat-select [formControl]="student">
-                  @for (person of available(); track person.id) {
-                    <mat-option [value]="person">{{ personLabel(person, available()) }}</mat-option>
-                  }
-                </mat-select>
-              </mat-form-field>
-              <button mat-flat-button class="add-action success-action" [disabled]="!student.value" (click)="addStudent(group)">
-                <span class="add-label">Add student</span>
-              </button>
+
+        <article class="class-detail" aria-labelledby="selected-class-title">
+          <header class="class-header">
+            <div>
+              <h2 id="selected-class-title">{{ group.name }}</h2>
+              <p>
+                {{ group.teacherIds.length }} {{ group.teacherIds.length === 1 ? 'teacher' : 'teachers' }}
+                <span aria-hidden="true">·</span>
+                {{ group.studentCount }} {{ group.studentCount === 1 ? 'student' : 'students' }}
+              </p>
             </div>
-          } @else {
-            <p>No active unassigned students are available.</p>
-          }
-          <ul>
-            @for (member of group.students; track member.id) {
-              <li>
-                <div>
-                  <strong>{{ personLabel(member, group.students) }}</strong>
-                  <span class="account-status" [class.active]="member.active">
-                    {{ member.active ? 'Active' : 'Inactive' }}
-                  </span>
+            <div class="delete-area">
+              <button mat-stroked-button type="button" class="danger-action"
+                [disabled]="group.studentCount > 0" (click)="deleteClass(group)">
+                Delete class
+              </button>
+              @if (group.studentCount) {
+                <small>Remove all students to delete this class.</small>
+              }
+            </div>
+          </header>
+
+          <div class="members-grid">
+            <section class="members-section" aria-labelledby="teachers-title">
+              <h3 id="teachers-title">Teachers <span class="count">{{ teacherIds.value.length }}</span></h3>
+
+              @if (teacherOptions().length) {
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Assigned teachers</mat-label>
+                  <mat-select multiple [formControl]="teacherIds">
+                    <mat-select-trigger>
+                      {{ teacherIds.value.length }}
+                      {{ teacherIds.value.length === 1 ? 'teacher' : 'teachers' }} selected
+                    </mat-select-trigger>
+                    @for (teacher of teacherOptions(); track teacher.id) {
+                      <mat-option [value]="teacher.id">
+                        {{ personLabel(teacher, teacherOptions()) }}
+                        @if (!teacher.active) {
+                          (Inactive)
+                        }
+                      </mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+                @if (teachersChanged(group)) {
+                  <div class="teacher-actions" role="group" aria-label="Unsaved teacher assignment changes">
+                    <span class="unsaved-label">Unsaved changes</span>
+                    <button mat-button class="danger-action" type="button" (click)="discardTeacherChanges(group)">
+                      Discard
+                    </button>
+                    <button mat-flat-button class="action-button success-action" type="button"
+                      (click)="assignTeachers(group)">Save teachers</button>
+                  </div>
+                }
+              } @else {
+                <p class="empty assignment-empty">No active teacher accounts are available.</p>
+              }
+
+              <div class="member-scroll" role="region" aria-label="Teacher list" tabindex="0">
+                <table aria-label="Selected teachers">
+                  <thead>
+                    <tr><th scope="col">Name</th><th scope="col" class="status-cell">Status</th><th scope="col">Actions</th></tr>
+                  </thead>
+                  <tbody>
+                    @for (teacher of selectedTeachers(); track teacher.id) {
+                      <tr>
+                        <th scope="row">{{ personLabel(teacher, teacherOptions()) }}</th>
+                        <td>
+                          <span class="account-status" [class.active]="teacher.active">
+                            {{ teacher.active ? 'Active' : 'Inactive' }}
+                          </span>
+                        </td>
+                        <td class="remove-cell">
+                          <button mat-button class="danger-action" type="button"
+                            (click)="removeTeacher(group, teacher)"
+                            [attr.aria-label]="'Remove ' + personLabel(teacher, teacherOptions())"
+                            [title]="teachersChanged(group) ? 'Remove from selection. Save teachers to apply changes.' : 'Remove teacher from class'">
+                            Remove
+                          </button>
+                        </td>
+                      </tr>
+                    } @empty {
+                      <tr><td colspan="3" class="empty">No teachers selected.</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="members-section" aria-labelledby="students-title">
+              <h3 id="students-title">Students <span class="count">{{ group.studentCount }}</span></h3>
+
+              @if (!hasActiveTeacher(group)) {
+                <p class="empty assignment-empty">Assign or reactivate at least one teacher before adding students.</p>
+              } @else if (available().length) {
+                <div class="student-controls">
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                    <mat-label>Unassigned student</mat-label>
+                    <mat-select [formControl]="student">
+                      @for (person of available(); track person.id) {
+                        <mat-option [value]="person">{{ personLabel(person, available()) }}</mat-option>
+                      }
+                    </mat-select>
+                  </mat-form-field>
+                  <button mat-flat-button class="add-action success-action" [disabled]="!student.value"
+                    type="button" (click)="addStudent(group)">
+                    <span class="add-label">Add student</span>
+                  </button>
                 </div>
-                <button
-                  mat-button
-                  class="danger-action"
-                  (click)="removeStudent(group, member)"
-                  [attr.aria-label]="'Remove ' + personLabel(member, group.students)"
-                >
-                  Remove
-                </button>
-              </li>
-            } @empty {
-              <li>No students in this class yet.</li>
-            }
-          </ul>
+              } @else {
+                <p class="empty assignment-empty">No active unassigned students are available.</p>
+              }
+
+              @if (group.studentCount > 10 || studentSearch()) {
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>Search enrolled students</mat-label>
+                  <input matInput type="search" #studentSearchInput [value]="studentSearch()"
+                    (input)="studentSearch.set(studentSearchInput.value)" autocomplete="off" />
+                </mat-form-field>
+              }
+
+              <div class="member-scroll" role="region" aria-label="Student list" tabindex="0">
+                <table aria-label="Enrolled students">
+                  <thead>
+                    <tr><th scope="col">Name</th><th scope="col" class="status-cell">Status</th><th scope="col">Actions</th></tr>
+                  </thead>
+                  <tbody>
+                    @for (member of visibleStudents(); track member.id) {
+                      <tr>
+                        <th scope="row">{{ personLabel(member, group.students) }}</th>
+                        <td>
+                          <span class="account-status" [class.active]="member.active">
+                            {{ member.active ? 'Active' : 'Inactive' }}
+                          </span>
+                        </td>
+                        <td class="remove-cell">
+                          <button mat-button class="danger-action" type="button"
+                            (click)="removeStudent(group, member)"
+                            [attr.aria-label]="'Remove ' + personLabel(member, group.students)">
+                            Remove
+                          </button>
+                        </td>
+                      </tr>
+                    } @empty {
+                      <tr>
+                        <td colspan="3" class="empty">
+                          {{ studentSearch() ? 'No students match your search.' : 'No students in this class yet.' }}
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
         </article>
       </div>
     } @else if (!busy()) {
-      <p class="panel">Create your first class to assign teachers and students.</p>
+      <p class="message">Create your first class to assign teachers and students.</p>
     }
   </div>
 </section>

@@ -1,15 +1,18 @@
-<a mat-button routerLink="/teacher/exams">Back to exams</a>
+<header class="page-header">
+  <div>
+    <h1>Exam results</h1>
+    @if (exam(); as current) {
+      <p>{{ current.title }}</p>
+    }
+  </div>
+  <a mat-button routerLink="/teacher/exams">Back to exams</a>
+</header>
 @if (error()) {
   <div class="message" role="alert">
     <p>{{ error() }}</p>
     <button mat-stroked-button (click)="loadExam()">Retry</button>
   </div>
 } @else if (exam(); as current) {
-  <header>
-    <p>Exam results</p>
-    <h1>{{ current.title }}</h1>
-  </header>
-
   <section class="panel overview" aria-label="Exam statistics">
     @if (statsError()) {
       <div role="alert">

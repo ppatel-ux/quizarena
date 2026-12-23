@@ -33,7 +33,7 @@ export const routes: Routes = [
   },
   {
     path: '',
-    component: AppShell, // app shell is the main layout of the application, it contains the header, sidenav and footer
+    component: AppShell, // Shared top navigation and content layout for Admin, Teacher and Student.
     canActivate: [authGuard], // checks if user is logged in, if not redirects to login page
     canActivateChild: [authGuard], // child router outlet is protected by auth guard, if user is not logged in, redirects to login page
     children: [
