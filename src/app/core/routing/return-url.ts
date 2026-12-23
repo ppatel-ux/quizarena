@@ -7,17 +7,13 @@ import {
 import { UserRole } from '../models/auth.models';
 
 const ROLE_DEFAULT_ROUTES: Readonly<Record<UserRole, string>> = {
-  [UserRole.Admin]: '/admin/users',
+  [UserRole.Admin]: '/admin/classes',
   [UserRole.Teacher]: '/teacher/question-bank',
   [UserRole.Student]: '/student/exams',
 };
 
 export function getRoleDefaultRoute(role: UserRole): string {
   return ROLE_DEFAULT_ROUTES[role];
-}
-
-export function getRolePathPrefix(role: UserRole): string {
-  return role;
 }
 
 export function getNavigationTarget(
@@ -53,7 +49,7 @@ export function getValidatedReturnUrl(
     const primary = url.root.children[PRIMARY_OUTLET];
     const firstSegment = primary?.segments[0]?.path;
 
-    return firstSegment === getRolePathPrefix(role)
+    return firstSegment === role
       ? router.serializeUrl(url)
       : null;
   } catch {

@@ -26,8 +26,7 @@
 .page-message h2,
 .page-message p,
 .attempt-summary h2,
-.completion-progress p,
-.integration-note {
+.completion-progress p {
   margin: 0;
 }
 
@@ -47,8 +46,7 @@
 
 .page-status,
 .page-message,
-.attempt-summary,
-.integration-note {
+.attempt-summary {
   padding: var(--qa-space-lg);
   border: 1px solid var(--qa-color-border);
   border-radius: var(--qa-radius-lg);
@@ -219,10 +217,6 @@ app-question-navigator {
 .attempt-details dd {
   margin: 0;
   overflow-wrap: anywhere;
-}
-
-.integration-note {
-  color: var(--qa-color-text-secondary);
 }
 
 :where(button, a):focus-visible {

@@ -227,6 +227,7 @@ form {
 .form-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: var(--qa-space-sm);
 }
@@ -270,7 +271,4 @@ form {
     flex-direction: column;
   }
 
-  .form-actions {
-    flex-wrap: wrap;
-  }
 }

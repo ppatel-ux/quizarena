@@ -1,15 +1,7 @@
 import { TitleCasePipe } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import {
-  AbstractControl,
-  FormArray,
-  FormControl,
-  FormGroup,
-  ReactiveFormsModule,
-  ValidationErrors,
-  Validators,
-} from '@angular/forms';
+import { ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -20,131 +12,20 @@ import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import type { CanDeactivateAware } from '../../../core/models/routing.model';
-import { ApiError, ApiFieldError } from '../../../core/models/api-error.model';
+import { ApiError, ApiFieldError, getApiErrorMessage, isUncertainApiFailure } from '../../../core/models/api-error.model';
+import { parsePositiveInteger, sameApiPayload } from '../../../core/models/api-validation';
 import { UnsavedChangesProtectionService } from '../routing/unsaved-changes-protection.service';
 import { QuestionBankApiService } from './question-bank-api.service';
+import { createQuestionForm, createOption, createAcceptedAnswer, questionFormRequest, savedQuestionRequest } from './question-editor-form';
 import {
-  QuestionDifficulty,
-  QuestionMutation,
-  QuestionOption,
+  QUESTION_DIFFICULTIES,
+  QUESTION_TYPES,
+  questionTypeLabel,
+  QuestionSaveRequest,
+  QuestionSaveStatus,
   QuestionSubject,
-  QuestionType,
   TeacherQuestion,
-  OptionControls,
-  OptionFormGroup,
-  QuestionForm,
-  QuestionFormControls,
-  QuestionFormValue,
 } from '../../../core/models/question-bank.model';
-
-function isNonBlank(control: AbstractControl): ValidationErrors | null {
-  return typeof control.value === 'string' && control.value.trim().length > 0
-    ? null
-    : { required: true };
-}
-
-function trimmedLength(
-  min: number,
-  max: number,
-): (control: AbstractControl) => ValidationErrors | null {
-  return (control) => {
-    if (typeof control.value !== 'string') {
-      return null;
-    }
-    const actualLength = control.value.trim().length;
-    if (actualLength < min) {
-      return { minlength: { requiredLength: min, actualLength } };
-    }
-    return actualLength > max ? { maxlength: { requiredLength: max, actualLength } } : null;
-  };
-}
-
-function questionValidator(control: AbstractControl): ValidationErrors | null {
-  const form = control as QuestionForm;
-  const type = form.controls.type.value;
-  const errors: ValidationErrors = {};
-
-  if (type === 'single' || type === 'multiple') {
-    const options = form.controls.options.controls;
-    const correctCount = options.filter((option) => option.controls.isCorrect.value).length;
-    const optionTexts = options.map((option) => option.controls.text.value.trim());
-    const normalizedOptions = optionTexts
-      .filter(Boolean);
-
-    if (options.length < 2 || options.length > 6) {
-      errors['optionCount'] = true;
-    }
-    if (optionTexts.some((text) => !text || text.length > 300)) {
-      errors['optionTextInvalid'] = true;
-    }
-    if ((type === 'single' && correctCount !== 1) || (type === 'multiple' && correctCount < 1)) {
-      errors['correctOptionCount'] = true;
-    }
-    if (new Set(normalizedOptions).size !== normalizedOptions.length) {
-      errors['duplicateOptions'] = true;
-    }
-  }
-
-  if (type === 'truefalse' && typeof form.controls.correctAnswer.value !== 'boolean') {
-    errors['correctAnswerRequired'] = true;
-  }
-
-  if (type === 'text') {
-    const answers = form.controls.acceptedAnswers.controls.map((answer) => answer.value);
-    if (answers.length < 1 || answers.length > 10) {
-      errors['acceptedAnswerCount'] = true;
-    }
-    if (answers.some((answer) => !answer.trim() || answer.trim().length > 100)) {
-      errors['acceptedAnswerInvalid'] = true;
-    }
-    const caseSensitive = form.controls.caseSensitive.value;
-    const normalizedAnswers = answers
-      .map((answer) => answer.trim().replace(/\s+/g, ' '))
-      .filter(Boolean)
-      .map((answer) => (caseSensitive ? answer : answer.toLowerCase()));
-    if (new Set(normalizedAnswers).size !== normalizedAnswers.length) {
-      errors['duplicateAcceptedAnswers'] = true;
-    }
-  }
-
-  return Object.keys(errors).length > 0 ? errors : null;
-}
-
-function toQuestionMutation(question: TeacherQuestion): QuestionMutation {
-  const base = {
-    subjectId: question.subjectId,
-    topic: question.topic,
-    difficulty: question.difficulty,
-    text: question.text,
-    marks: question.marks,
-  };
-  switch (question.type) {
-    case 'single':
-    case 'multiple':
-      return {
-        ...base,
-        type: question.type,
-        options: question.options.map((option: QuestionOption) => ({
-          id: option.id,
-          text: option.text,
-          isCorrect: option.isCorrect,
-        })),
-      };
-    case 'truefalse':
-      return { ...base, type: 'truefalse', correctAnswer: question.correctAnswer };
-    case 'text':
-      return {
-        ...base,
-        type: 'text',
-        acceptedAnswers: question.acceptedAnswers,
-        caseSensitive: question.caseSensitive,
-      };
-  }
-}
-
-function sameMutation(left: QuestionMutation, right: QuestionMutation): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
-}
 
 @Component({
   selector: 'app-question-editor-page',
@@ -170,94 +51,41 @@ export class QuestionEditorPage implements CanDeactivateAware {
   private readonly destroyRef = inject(DestroyRef);
   private readonly leaveProtection = inject(UnsavedChangesProtectionService);
 
-  protected readonly form: QuestionForm = new FormGroup<QuestionFormControls>(
-    {
-      subjectId: new FormControl<number | null>(null, Validators.required),
-      topic: new FormControl('', { nonNullable: true, validators: [isNonBlank] }),
-      difficulty: new FormControl<QuestionDifficulty | null>(null, Validators.required),
-      marks: new FormControl<number | null>(null, [
-        Validators.required,
-        Validators.min(1),
-        Validators.max(10),
-        Validators.pattern(/^\d+$/),
-      ]),
-      text: new FormControl('', {
-        nonNullable: true,
-        validators: [isNonBlank, trimmedLength(5, 1000)],
-      }),
-      type: new FormControl<QuestionType>('single', { nonNullable: true }),
-      options: new FormArray<OptionFormGroup>([
-        this.createOption(),
-        this.createOption(),
-      ]),
-      correctAnswer: new FormControl<boolean | null>(null),
-      acceptedAnswers: new FormArray<FormControl<string>>([this.createAcceptedAnswer()]),
-      caseSensitive: new FormControl(false, { nonNullable: true }),
-    },
-    { validators: questionValidator },
+  protected readonly form = createQuestionForm();
+
+  protected readonly difficulties = QUESTION_DIFFICULTIES;
+  protected readonly questionTypes = QUESTION_TYPES;
+
+  protected readonly isEditing = this.route.snapshot.paramMap.has('questionId');
+  private readonly questionId = parsePositiveInteger(this.route.snapshot.paramMap.get('questionId'));
+  protected readonly question = signal<TeacherQuestion | null>(null);
+  protected readonly subjects = signal<readonly QuestionSubject[]>([]);
+  protected readonly subjectsLoading = signal(true);
+  protected readonly isLoading = signal(false);
+  protected readonly saveStatus = signal<QuestionSaveStatus>('idle');
+  protected readonly errorMessage = signal<string | null>(null);
+  protected readonly serverFieldErrors = signal<readonly ApiFieldError[]>([]);
+  protected readonly domainError = signal<string | null>(null);
+  private readonly selectedSubjectId = signal<number | null>(null);
+  private pendingSave: QuestionSaveRequest | null = null;
+  private initialFormValue = '';
+  protected readonly hasUnsavedChanges = signal(false);
+
+  protected readonly saveBlocked = computed(() =>
+    this.saveStatus() !== 'idle' && this.saveStatus() !== 'retry',
   );
-
-  protected readonly difficulties: readonly QuestionDifficulty[] = ['easy', 'medium', 'hard'];
-  protected readonly questionTypes: readonly QuestionType[] = ['single', 'multiple', 'truefalse', 'text'];
-
-  private readonly _questionId = signal<number | null>(null);
-  private readonly _question = signal<TeacherQuestion | null>(null);
-  private readonly _subjects = signal<readonly QuestionSubject[]>([]);
-  private readonly _subjectsLoading = signal(true);
-  private readonly _isLoading = signal(false);
-  private readonly _isSaving = signal(false);
-  private readonly _isReconciling = signal(false);
-  private readonly _errorMessage = signal<string | null>(null);
-  private readonly _canRetryMutation = signal(false);
-  private readonly _mutationUncertain = signal(false);
-  private readonly _fieldErrors = signal<Readonly<Record<string, string>>>({});
-  private readonly _pendingMutation = signal<QuestionMutation | null>(null);
-  private readonly _serverConflict = signal(false);
-  private readonly _selectedSubjectId = signal<number | null>(null);
-  private readonly _validRoute = signal(true);
-  private readonly _editRoute = signal(false);
-  private readonly _domainError = signal<string | null>(null);
-  private readonly _initialFormValue = signal<QuestionFormValue | null>(null);
-  private readonly _formRevision = signal(0);
-
-  protected readonly questionId = this._questionId.asReadonly();
-  protected readonly question = this._question.asReadonly();
-  protected readonly subjects = this._subjects.asReadonly();
-  protected readonly subjectsLoading = this._subjectsLoading.asReadonly();
-  protected readonly isLoading = this._isLoading.asReadonly();
-  protected readonly isSaving = this._isSaving.asReadonly();
-  protected readonly isReconciling = this._isReconciling.asReadonly();
-  protected readonly errorMessage = this._errorMessage.asReadonly();
-  protected readonly canRetryMutation = this._canRetryMutation.asReadonly();
-  protected readonly mutationUncertain = this._mutationUncertain.asReadonly();
-  protected readonly serverConflict = this._serverConflict.asReadonly();
-  protected readonly domainError = this._domainError.asReadonly();
-  protected readonly isEditing = computed(() => this._editRoute());
   protected readonly topics = computed(() => {
-    const subjectId = this._selectedSubjectId();
-    return this._subjects().find((subject) => subject.id === subjectId)?.topics ?? [];
+    const subjectId = this.selectedSubjectId();
+    return this.subjects().find((subject) => subject.id === subjectId)?.topics ?? [];
   });
-  protected readonly serverFieldErrors = computed<readonly ApiFieldError[]>(() =>
-    Object.entries(this._fieldErrors()).map(([field, message]) => ({ field, message })),
-  );
   protected readonly listQueryParams: Params = { ...this.route.snapshot.queryParams };
-  protected readonly hasUnsavedChanges = computed(() => {
-    this._formRevision();
-    const initial = this._initialFormValue();
-    return initial !== null && JSON.stringify(this.form.getRawValue()) !== JSON.stringify(initial);
-  });
 
   constructor() {
-    const rawId = this.route.snapshot.paramMap.get('questionId');
-    if (rawId !== null) {
-      this._editRoute.set(true);
-      const questionId = /^[1-9]\d*$/.test(rawId) ? Number(rawId) : Number.NaN;
-      if (!Number.isSafeInteger(questionId)) {
-        this._validRoute.set(false);
-        this._errorMessage.set('The question ID is invalid.');
+    if (this.isEditing) {
+      if (this.questionId === null) {
+        this.errorMessage.set('The question ID is invalid.');
       } else {
-        this._questionId.set(questionId);
-        this.loadQuestion(questionId);
+        void this.loadQuestion(this.questionId);
       }
     }
 
@@ -266,15 +94,15 @@ export class QuestionEditorPage implements CanDeactivateAware {
     this.form.controls.subjectId.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
-        this._selectedSubjectId.set(this.form.controls.subjectId.value);
+        this.selectedSubjectId.set(this.form.controls.subjectId.value);
         this.form.controls.topic.setValue('', { emitEvent: false });
         this.clearServerErrors();
-        this._domainError.set(null);
+        this.domainError.set(null);
       });
 
     this.form.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
-      this._formRevision.update((revision) => revision + 1);
-      if (Object.keys(this._fieldErrors()).length > 0) {
+      this.hasUnsavedChanges.set(JSON.stringify(this.form.getRawValue()) !== this.initialFormValue);
+      if (this.serverFieldErrors().length > 0) {
         this.clearServerErrors();
       }
     });
@@ -296,39 +124,30 @@ export class QuestionEditorPage implements CanDeactivateAware {
     return this.leaveProtection.canDeactivate();
   }
 
-  protected get options(): FormArray<OptionFormGroup> {
-    return this.form.controls.options;
-  }
-
-  protected get acceptedAnswers(): FormArray<FormControl<string>> {
-    return this.form.controls.acceptedAnswers;
-  }
+  protected readonly options = this.form.controls.options;
+  protected readonly acceptedAnswers = this.form.controls.acceptedAnswers;
 
   protected addOption(): void {
-    if (this.options.length < 6) {
-      this.options.push(this.createOption());
-      this.form.updateValueAndValidity();
+    if (!this.saveBlocked() && this.options.length < 6) {
+      this.options.push(createOption());
     }
   }
 
   protected removeOption(index: number): void {
-    if (this.options.length > 2) {
+    if (!this.saveBlocked() && this.options.length > 2) {
       this.options.removeAt(index);
-      this.form.updateValueAndValidity();
     }
   }
 
   protected addAcceptedAnswer(): void {
-    if (this.acceptedAnswers.length < 10) {
-      this.acceptedAnswers.push(this.createAcceptedAnswer());
-      this.form.updateValueAndValidity();
+    if (!this.saveBlocked() && this.acceptedAnswers.length < 10) {
+      this.acceptedAnswers.push(createAcceptedAnswer());
     }
   }
 
   protected removeAcceptedAnswer(index: number): void {
-    if (this.acceptedAnswers.length > 1) {
+    if (!this.saveBlocked() && this.acceptedAnswers.length > 1) {
       this.acceptedAnswers.removeAt(index);
-      this.form.updateValueAndValidity();
     }
   }
 
@@ -337,110 +156,48 @@ export class QuestionEditorPage implements CanDeactivateAware {
   }
 
   protected retryQuestionLoad(): void {
-    const questionId = this._questionId();
-    if (questionId !== null) {
-      this.loadQuestion(questionId);
-    }
+    if (this.questionId !== null) void this.loadQuestion(this.questionId);
   }
 
-  protected async reloadServerQuestion(): Promise<void> {
-    const questionId = this._questionId();
-    if (questionId === null || this._isReconciling()) {
-      return;
-    }
-    this._isReconciling.set(true);
-    try {
-      const question = await firstValueFrom(
-        this.api.getQuestion(questionId).pipe(
-          takeUntilDestroyed(this.destroyRef),
-        ),
-        { defaultValue: undefined },
-      );
-      if (!question) {
-        return;
-      }
-
-      this.initializeForm(question);
-      this._question.set(question);
-      this._serverConflict.set(false);
-      this._mutationUncertain.set(false);
-      this._pendingMutation.set(null);
-      this._errorMessage.set(null);
-      this.captureInitialFormValue();
-      this.leaveProtection.reset();
-    } catch (error: unknown) {
-      this._errorMessage.set(
-        this.getErrorMessage(error, 'Unable to reload the question.'),
-      );
-    } finally {
-      this._isReconciling.set(false);
-    }
-  }
-
-  protected checkMutationOutcome(): void {
-    const questionId = this._questionId();
-    const mutation = this._pendingMutation();
-    if (questionId === null || mutation === null || this._isReconciling()) {
-      return;
-    }
-    this.reconcileUpdate(questionId, mutation);
+  protected async checkSaveOutcome(): Promise<void> {
+    if (this.saveStatus() !== 'uncertain' || this.pendingSave === null || this.questionId === null) return;
+    await this.verifySavedQuestion(this.questionId, this.pendingSave);
   }
 
   protected async save(): Promise<void> {
+    if (this.saveBlocked() || this.isLoading() || (this.isEditing && !this.question())) return;
+
     this.clearServerErrors();
-    this._domainError.set(null);
+    this.domainError.set(null);
     this.form.markAllAsTouched();
-    if (
-      !this._validRoute() ||
-      this.form.invalid ||
-      this._isSaving() ||
-      this._isLoading() ||
-      this._isReconciling() ||
-      (this.isEditing() && this._question() === null)
-    ) {
-      return;
-    }
+    if (this.form.invalid) return;
 
     if (
-      this._subjectsLoading() ||
-      !this._subjects().some((subject) => subject.id === this.form.controls.subjectId.value) ||
+      this.subjectsLoading() ||
+      !this.subjects().some(subject => subject.id === this.form.controls.subjectId.value) ||
       !this.topics().includes(this.form.controls.topic.value)
     ) {
-      this._domainError.set('Choose a topic that belongs to the selected subject.');
+      this.domainError.set('Choose a topic that belongs to the selected subject.');
       return;
     }
 
-    const mutation = this.toMutation();
-    if (!mutation) {
-      return;
-    }
+    const request = questionFormRequest(this.form);
+    if (!request) return;
 
-    this._pendingMutation.set(mutation);
-    this._isSaving.set(true);
-    this._errorMessage.set(null);
-    this._canRetryMutation.set(false);
-    this._mutationUncertain.set(false);
-
-    const questionId = this._questionId();
-    const request$ =
-      questionId === null
-        ? this.api.createQuestion(mutation)
-        : this.api.updateQuestion(questionId, mutation);
-
-    this.form.disable({ emitEvent: false });
+    const questionId = this.questionId;
+    this.setSaveStatus('saving');
     try {
-      const saved = await firstValueFrom(
-        request$.pipe(takeUntilDestroyed(this.destroyRef)),
-        { defaultValue: undefined },
-      );
-      if (saved) {
-        this.finishSave(saved);
-      }
+      const response$ = questionId === null
+        ? this.api.createQuestion(request)
+        : this.api.updateQuestion(questionId, request);
+      const saved = await firstValueFrom(response$.pipe(takeUntilDestroyed(this.destroyRef)), {
+        defaultValue: undefined,
+      });
+      if (saved) this.finishSave(saved);
     } catch (error: unknown) {
-      this.handleMutationFailure(error, mutation);
+      if (!this.destroyRef.destroyed) await this.handleSaveError(error, request);
     } finally {
-      this._isSaving.set(false);
-      this.form.enable({ emitEvent: false });
+      if (this.saveStatus() === 'saving') this.setSaveStatus('idle');
     }
   }
 
@@ -448,55 +205,31 @@ export class QuestionEditorPage implements CanDeactivateAware {
     this.returnToQuestionBank();
   }
 
-  protected typeLabel(type: QuestionType): string {
-    switch (type) {
-      case 'single':
-        return 'Single choice';
-      case 'multiple':
-        return 'Multiple choice';
-      case 'truefalse':
-        return 'True / False';
-      case 'text':
-        return 'Short text';
-    }
-  }
-
-  private createOption(option?: Partial<QuestionOption>): OptionFormGroup {
-    return new FormGroup<OptionControls>({
-      id: new FormControl<string | null>(option?.id ?? null),
-      text: new FormControl(option?.text ?? '', {
-        nonNullable: true,
-      }),
-      isCorrect: new FormControl(option?.isCorrect ?? false, { nonNullable: true }),
-    });
-  }
-
-  private createAcceptedAnswer(value = ''): FormControl<string> {
-    return new FormControl(value, { nonNullable: true });
-  }
+  protected readonly typeLabel = questionTypeLabel;
 
   private async loadSubjects(): Promise<void> {
-    this._subjectsLoading.set(true);
+    this.subjectsLoading.set(true);
     try {
       const subjects = await firstValueFrom(
         this.api.getSubjects().pipe(takeUntilDestroyed(this.destroyRef)),
         { defaultValue: undefined },
       );
       if (subjects) {
-        this._subjects.set(subjects);
+        this.subjects.set(subjects);
       }
     } catch (error: unknown) {
-      this._errorMessage.set(
-        this.getErrorMessage(error, 'Unable to load subjects.'),
+      this.errorMessage.set(
+        getApiErrorMessage(error, 'Unable to load subjects.'),
       );
     } finally {
-      this._subjectsLoading.set(false);
+      this.subjectsLoading.set(false);
     }
   }
 
   private async loadQuestion(questionId: number): Promise<void> {
-    this._isLoading.set(true);
-    this._errorMessage.set(null);
+    if (this.isLoading() || this.saveStatus() === 'saving' || this.saveStatus() === 'checking') return;
+    this.isLoading.set(true);
+    this.errorMessage.set(null);
     try {
       const question = await firstValueFrom(
         this.api.getQuestion(questionId).pipe(
@@ -508,21 +241,24 @@ export class QuestionEditorPage implements CanDeactivateAware {
         return;
       }
 
-      this._question.set(question);
+      this.question.set(question);
       this.initializeForm(question);
       this.captureInitialFormValue();
-      this._domainError.set(null);
+      this.pendingSave = null;
+      this.clearServerErrors();
+      this.domainError.set(null);
+      this.setSaveStatus('idle');
     } catch (error: unknown) {
-      this._errorMessage.set(
-        this.getErrorMessage(error, 'Unable to load this question.'),
+      this.errorMessage.set(
+        getApiErrorMessage(error, 'Unable to load this question.'),
       );
     } finally {
-      this._isLoading.set(false);
+      this.isLoading.set(false);
     }
   }
 
   private initializeForm(question: TeacherQuestion): void {
-    this._selectedSubjectId.set(question.subjectId);
+    this.selectedSubjectId.set(question.subjectId);
     this.form.controls.options.clear();
     this.form.controls.acceptedAnswers.clear();
     this.form.controls.correctAnswer.setValue(null, { emitEvent: false });
@@ -530,22 +266,22 @@ export class QuestionEditorPage implements CanDeactivateAware {
 
     if (question.type === 'single' || question.type === 'multiple') {
       for (const option of question.options) {
-        this.form.controls.options.push(this.createOption(option), { emitEvent: false });
+        this.form.controls.options.push(createOption(option), { emitEvent: false });
       }
     } else {
-      this.form.controls.options.push(this.createOption(), { emitEvent: false });
-      this.form.controls.options.push(this.createOption(), { emitEvent: false });
+      this.form.controls.options.push(createOption(), { emitEvent: false });
+      this.form.controls.options.push(createOption(), { emitEvent: false });
     }
 
     if (question.type === 'text') {
       for (const answer of question.acceptedAnswers) {
-        this.form.controls.acceptedAnswers.push(this.createAcceptedAnswer(answer), {
+        this.form.controls.acceptedAnswers.push(createAcceptedAnswer(answer), {
           emitEvent: false,
         });
       }
       this.form.controls.caseSensitive.setValue(question.caseSensitive, { emitEvent: false });
     } else {
-      this.form.controls.acceptedAnswers.push(this.createAcceptedAnswer(), { emitEvent: false });
+      this.form.controls.acceptedAnswers.push(createAcceptedAnswer(), { emitEvent: false });
     }
 
     this.form.patchValue(
@@ -565,160 +301,91 @@ export class QuestionEditorPage implements CanDeactivateAware {
     this.leaveProtection.reset();
   }
 
-  private toMutation(): QuestionMutation | null {
-    const values = this.form.getRawValue();
-    if (
-      values.subjectId === null ||
-      values.difficulty === null ||
-      values.marks === null ||
-      !Number.isInteger(values.marks)
-    ) {
-      return null;
-    }
-
-    const base = {
-      subjectId: values.subjectId,
-      topic: values.topic.trim(),
-      difficulty: values.difficulty,
-      text: values.text.trim(),
-      marks: values.marks,
-    };
-
-    switch (values.type) {
-      case 'single':
-      case 'multiple':
-        return {
-          ...base,
-          type: values.type,
-          options: values.options.map((option) => ({
-            ...(option.id ? { id: option.id } : {}),
-            text: option.text.trim(),
-            isCorrect: option.isCorrect,
-          })),
-        };
-      case 'truefalse':
-        return typeof values.correctAnswer === 'boolean'
-          ? { ...base, type: 'truefalse', correctAnswer: values.correctAnswer }
-          : null;
-      case 'text':
-        return {
-          ...base,
-          type: 'text',
-          acceptedAnswers: values.acceptedAnswers.map((answer) => answer.trim()),
-          caseSensitive: values.caseSensitive,
-        };
-    }
-  }
-
-  private handleMutationFailure(error: unknown, mutation: QuestionMutation): void {
+  private async handleSaveError(error: unknown, request: QuestionSaveRequest): Promise<void> {
     if (error instanceof ApiError && error.fieldErrors) {
-      this._fieldErrors.set(error.fieldErrors);
+      this.serverFieldErrors.set(Object.entries(error.fieldErrors).map(([field, message]) => ({ field, message })));
     }
 
     if (error instanceof ApiError && (error.code === 'SERVER_ERROR' || error.code === 'SIMULATED_ERROR')) {
-      this._canRetryMutation.set(true);
-      this._errorMessage.set(
-        `${error.message} The backend confirms this simulated failure happened before the question was changed.`,
-      );
+      this.setSaveStatus('retry');
+      this.errorMessage.set(error.message + ' The question was not changed. You can try again.');
       return;
     }
 
-    const questionId = this._questionId();
-    if (questionId !== null && this.isUncertainFailure(error)) {
-      this._pendingMutation.set(mutation);
-      this.reconcileUpdate(questionId, mutation);
+    if (isUncertainApiFailure(error)) {
+      if (this.questionId !== null) {
+        this.pendingSave = request;
+        await this.verifySavedQuestion(this.questionId, request);
+      } else {
+        this.setSaveStatus('uncertain');
+        this.errorMessage.set('The question may have been created. Return to the question bank and refresh before trying again.');
+      }
       return;
     }
 
-    if (questionId === null && this.isUncertainFailure(error)) {
-      this._mutationUncertain.set(true);
-      this._errorMessage.set(
-        'The create request may have completed, but the response was not confirmed. Return to the question bank and refresh before creating again to avoid duplicates.',
-      );
-      return;
-    }
-
-    this._errorMessage.set(this.getErrorMessage(error, 'Unable to save the question.'));
+    this.errorMessage.set(getApiErrorMessage(error, 'Unable to save the question.'));
   }
 
-  private async reconcileUpdate(
-    questionId: number,
-    mutation: QuestionMutation,
-  ): Promise<void> {
-    this._isReconciling.set(true);
-    this._errorMessage.set(null);
+  private async verifySavedQuestion(questionId: number, request: QuestionSaveRequest): Promise<void> {
+    this.setSaveStatus('checking');
+    this.errorMessage.set(null);
     try {
-      const serverQuestion = await firstValueFrom(
-        this.api.getQuestion(questionId).pipe(
-          takeUntilDestroyed(this.destroyRef),
-        ),
+      const latest = await firstValueFrom(
+        this.api.getQuestion(questionId).pipe(takeUntilDestroyed(this.destroyRef)),
         { defaultValue: undefined },
       );
-      if (!serverQuestion) {
+      if (!latest) return;
+
+      const savedRequest = savedQuestionRequest(latest);
+      if (sameApiPayload(savedQuestionRequest(latest, request), request)) {
+        this.finishSave(latest);
         return;
       }
 
-      if (sameMutation(toQuestionMutation(serverQuestion), mutation)) {
-        this.finishSave(serverQuestion);
-        return;
+      const previous = this.question();
+      if (previous && sameApiPayload(savedRequest, savedQuestionRequest(previous))) {
+        this.pendingSave = null;
+        this.setSaveStatus('retry');
+        this.errorMessage.set('The server confirms the question is unchanged. You can safely retry.');
+      } else {
+        this.pendingSave = null;
+        this.setSaveStatus('conflict');
+        this.errorMessage.set('The question changed on the server. Reload it before saving again.');
       }
-
-      const previous = this._question();
-      this._pendingMutation.set(mutation);
-      this._mutationUncertain.set(true);
-      if (previous && sameMutation(toQuestionMutation(serverQuestion), toQuestionMutation(previous))) {
-        this._canRetryMutation.set(true);
-        this._mutationUncertain.set(false);
-        this._errorMessage.set(
-          'The server confirms the question is unchanged. You may safely retry this replacement.',
-        );
-        return;
-      }
-
-      this._canRetryMutation.set(false);
-      this._serverConflict.set(true);
-      this._errorMessage.set(
-        'The question differs from your saved version. Your edits have been preserved; reload the server version before making another change.',
-      );
     } catch {
-      this._mutationUncertain.set(true);
-      this._canRetryMutation.set(false);
-      this._errorMessage.set(
-        'The save outcome could not be verified. Do not retry until the question status can be checked.',
-      );
+      if (this.destroyRef.destroyed) return;
+      this.setSaveStatus('uncertain');
+      this.errorMessage.set('The save could not be verified. Check the save outcome before retrying.');
     } finally {
-      this._isReconciling.set(false);
+      if (this.saveStatus() === 'checking') this.setSaveStatus('uncertain');
     }
+  }
+
+  private setSaveStatus(status: QuestionSaveStatus): void {
+    this.saveStatus.set(status);
+    // Keep the form locked until an in-flight or uncertain save is resolved.
+    if (this.saveBlocked()) this.form.disable({ emitEvent: false });
+    else this.form.enable({ emitEvent: false });
   }
 
   private finishSave(saved: TeacherQuestion): void {
-    const questionId = this._questionId();
-    if (questionId !== null && saved.id !== questionId) {
-      this._mutationUncertain.set(true);
-      this._errorMessage.set(
-        'The server response identified a different question. Check the question bank before retrying.',
-      );
-      return;
-    }
-    this._question.set(saved);
-    this._pendingMutation.set(null);
-    this._canRetryMutation.set(false);
-    this._mutationUncertain.set(false);
-    this._serverConflict.set(false);
+    this.question.set(saved);
+    this.pendingSave = null;
+    this.setSaveStatus('idle');
     this.captureInitialFormValue();
     this.leaveProtection.allowLeaving();
     this.returnToQuestionBank();
   }
 
   private clearServerErrors(): void {
-    this._fieldErrors.set({});
-    this._errorMessage.set(null);
-    this._canRetryMutation.set(false);
+    this.serverFieldErrors.set([]);
+    this.errorMessage.set(null);
+    if (this.saveStatus() === 'retry') this.setSaveStatus('idle');
   }
 
   private captureInitialFormValue(): void {
-    this._initialFormValue.set(this.form.getRawValue());
-    this._formRevision.update((revision) => revision + 1);
+    this.initialFormValue = JSON.stringify(this.form.getRawValue());
+    this.hasUnsavedChanges.set(false);
   }
 
   private returnToQuestionBank(): void {
@@ -727,14 +394,4 @@ export class QuestionEditorPage implements CanDeactivateAware {
     });
   }
 
-  private isUncertainFailure(error: unknown): boolean {
-    return !(error instanceof ApiError) || error.kind === 'network' || error.status >= 500;
-  }
-
-  private getErrorMessage(error: unknown, fallback: string): string {
-    if (error instanceof ApiError && error.kind === 'network') {
-      return 'Unable to connect to the server. Check your connection and try again.';
-    }
-    return error instanceof ApiError || error instanceof Error ? error.message : fallback;
-  }
 }

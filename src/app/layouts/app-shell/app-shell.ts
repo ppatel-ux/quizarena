@@ -20,10 +20,7 @@ import {
 import { filter, map } from 'rxjs';
 
 import { AuthService } from '../../core/auth/auth.service';
-import {
-  getRoleDefaultRoute,
-  getRolePathPrefix
-} from '../../core/routing/return-url';
+import { getRoleDefaultRoute } from '../../core/routing/return-url';
 import { ThemeService } from '../../core/services/theme.service';
 import {
   ROLE_LABELS,
@@ -97,7 +94,7 @@ export class AppShell {
         return;
       }
 
-      const rolePrefix = getRolePathPrefix(state.user.role);
+      const rolePrefix = state.user.role;
       const currentPrefix = this.getCurrentRoutePrefix();
       const accountChanged =
         this.previousUserId !== null &&
@@ -157,7 +154,7 @@ export class AppShell {
       const currentUrl = this.router.url;
       const currentPrefix = this.getCurrentRoutePrefix();
       const destination =
-        currentPrefix === getRolePathPrefix(state.user.role)
+        currentPrefix === state.user.role
           ? currentUrl
           : getRoleDefaultRoute(state.user.role);
 

@@ -68,6 +68,47 @@ body {
   mask: url('/icons/refresh.svg') center / contain no-repeat;
 }
 
+table.teacher-table {
+  width: 100%;
+  table-layout: fixed;
+  background: transparent;
+  color: var(--qa-color-text);
+}
+
+.teacher-table th,
+.teacher-table td {
+  padding: 12px 10px;
+  vertical-align: middle;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+table.teacher-table .mat-mdc-header-cell {
+  color: var(--qa-color-text-secondary);
+  background: var(--qa-color-surface-raised);
+  white-space: nowrap;
+}
+
+.teacher-table td {
+  border-bottom-color: var(--qa-color-border);
+}
+
+.table-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.table-actions :is(button, a) {
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+button.action-button {
+  min-width: 120px;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   button:is([mat-flat-button], [mat-stroked-button], [mat-icon-button]) {
     transition: scale 100ms var(--qa-ease-out);

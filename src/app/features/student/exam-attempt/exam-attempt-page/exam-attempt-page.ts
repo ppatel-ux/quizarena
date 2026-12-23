@@ -1,5 +1,5 @@
 import { closeDialogOnDestroy } from '../../../../core/dialogs/page-dialog';
-import { isRecord } from '../../../../core/models/api-validation';
+import { isRecord, parsePositiveInteger } from '../../../../core/models/api-validation';
 import { DatePipe, DOCUMENT } from '@angular/common';
 import { Component, DestroyRef, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -16,7 +16,6 @@ import {
 } from '@angular/router';
 import {
   catchError,
-  defaultIfEmpty,
   distinctUntilChanged,
   EMPTY,
   filter,
@@ -63,15 +62,6 @@ import {
   parseStudentAttemptResponse,
 } from '../../../../core/models/exam-attempt.model';
 import { StudentExamAttemptApiService } from '../student-exam-attempt-api.service';
-
-function positiveInteger(value: string | null): number | null {
-  if (!value || !/^[1-9]\d*$/.test(value)) {
-    return null;
-  }
-
-  const parsed = Number(value);
-  return Number.isSafeInteger(parsed) ? parsed : null;
-}
 
 @Component({
   selector: 'app-exam-attempt-page',
@@ -224,10 +214,8 @@ export class ExamAttemptPage implements CanDeactivateAware {
     }), this.destroyRef);
 
     this.pendingLeaveDecision = firstValueFrom(
-      dialogRef.afterClosed().pipe(
-        map((result) => result === 'leave'),
-        defaultIfEmpty(false),
-      ),
+      dialogRef.afterClosed().pipe(map((result) => result === 'leave')),
+      { defaultValue: false },
     ).finally(() => {
       this.pendingLeaveDecision = null;
     });
@@ -275,8 +263,8 @@ export class ExamAttemptPage implements CanDeactivateAware {
   }
 
   private readAttemptRoute(): AttemptRoute {
-    const examId = positiveInteger(this.route.snapshot.paramMap.get('examId'));
-    const attemptId = positiveInteger(this.route.snapshot.queryParamMap.get('attemptId'));
+    const examId = parsePositiveInteger(this.route.snapshot.paramMap.get('examId'));
+    const attemptId = parsePositiveInteger(this.route.snapshot.queryParamMap.get('attemptId'));
 
     return {
       examId,

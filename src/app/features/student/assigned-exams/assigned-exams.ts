@@ -10,11 +10,10 @@ import { Router, RouterLink } from '@angular/router';
 import {
   firstValueFrom,
   interval,
-  take,
 } from 'rxjs';
 
 import { isAuthenticationFailure } from '../../../core/auth/auth-error';
-import { ApiError } from '../../../core/models/api-error.model';
+import { ApiError, isUncertainApiFailure } from '../../../core/models/api-error.model';
 import { NotificationService } from '../../../core/services/notification.service';
 import {
   ExamInstructionsDialog,
@@ -63,22 +62,16 @@ export class AssignedExams {
   private readonly router = inject(Router);
   private readonly notifications = inject(NotificationService);
 
-  private readonly _response = signal<AssignedExamsResponse | null>(null);
-  private readonly _isLoading = signal(false);
-  private readonly _errorMessage = signal<string | null>(null);
+  protected readonly response = signal<AssignedExamsResponse | null>(null);
+  protected readonly isLoading = signal(false);
+  protected readonly errorMessage = signal<string | null>(null);
   private readonly _clockAnchor = signal<ServerTimeAnchor | null>(null);
   private readonly _clockTick = signal(0);
-  private readonly _instructionsDialogOpen = signal(false);
-  private readonly _activeOperation = signal<ActiveExamOperation | null>(null);
-  private readonly _uncertainStartExam = signal<AssignedExam | null>(null);
+  protected readonly instructionsDialogOpen = signal(false);
+  protected readonly activeOperation = signal<ActiveExamOperation | null>(null);
+  protected readonly uncertainStartExam = signal<AssignedExam | null>(null);
 
-  protected readonly response = this._response.asReadonly();
-  protected readonly isLoading = this._isLoading.asReadonly();
-  protected readonly errorMessage = this._errorMessage.asReadonly();
-  protected readonly instructionsDialogOpen = this._instructionsDialogOpen.asReadonly();
-  protected readonly activeOperation = this._activeOperation.asReadonly();
-  protected readonly uncertainStartExam = this._uncertainStartExam.asReadonly();
-  protected readonly uncertainStartExamId = computed(() => this._uncertainStartExam()?.id ?? null);
+  protected readonly uncertainStartExamId = computed(() => this.uncertainStartExam()?.id ?? null);
   protected readonly canViewExamResult = canViewExamResult;
 
   private readonly estimatedServerTimeMs = computed(() => {
@@ -95,7 +88,7 @@ export class AssignedExams {
   });
 
   protected readonly examSections = computed<readonly ExamSection[]>(() => {
-    const exams = this._response()?.data ?? [];
+    const exams = this.response()?.data ?? [];
     const serverNow = this.estimatedServerTimeMs();
     const examsBySection: Record<ExamSectionId, AssignedExam[]> = {
       'in-progress': [],
@@ -127,12 +120,12 @@ export class AssignedExams {
   }
 
   protected async refresh(): Promise<void> {
-    if (this._isLoading()) {
+    if (this.isLoading()) {
       return;
     }
 
-    this._isLoading.set(true);
-    this._errorMessage.set(null);
+    this.isLoading.set(true);
+    this.errorMessage.set(null);
 
     try {
       const response = await firstValueFrom(
@@ -143,22 +136,22 @@ export class AssignedExams {
         this.acceptResponse(response);
       }
     } catch (error: unknown) {
-      this._errorMessage.set(this.getErrorMessage(error));
+      this.errorMessage.set(this.getErrorMessage(error));
     } finally {
-      this._isLoading.set(false);
+      this.isLoading.set(false);
     }
   }
 
   protected async showInstructions(exam: AssignedExam): Promise<void> {
     if (
-      this._instructionsDialogOpen() ||
-      this._activeOperation() ||
+      this.instructionsDialogOpen() ||
+      this.activeOperation() ||
       this.uncertainStartExamId() === exam.id
     ) {
       return;
     }
 
-    this._instructionsDialogOpen.set(true);
+    this.instructionsDialogOpen.set(true);
 
     const dialogRef = closeDialogOnDestroy(this.dialog.open<
       ExamInstructionsDialog,
@@ -173,12 +166,11 @@ export class AssignedExams {
 
     const result = await firstValueFrom(
       dialogRef.afterClosed().pipe(
-        take(1),
         takeUntilDestroyed(this.destroyRef),
       ),
       { defaultValue: undefined },
     );
-    this._instructionsDialogOpen.set(false);
+    this.instructionsDialogOpen.set(false);
 
     if (result !== 'start') {
       return;
@@ -203,13 +195,13 @@ export class AssignedExams {
     if (
       !attempt ||
       attempt.status !== 'in-progress' ||
-      this._activeOperation() ||
-      this._instructionsDialogOpen()
+      this.activeOperation() ||
+      this.instructionsDialogOpen()
     ) {
       return;
     }
 
-    this._activeOperation.set({
+    this.activeOperation.set({
       examId: exam.id,
       label: 'Resuming attempt…',
     });
@@ -231,7 +223,7 @@ export class AssignedExams {
         );
         return;
       }
-      if (this.isActiveAttempt(response)) {
+      if (response.status === 'in-progress') {
         this.navigateToAttempt(exam.id, response);
         return;
       }
@@ -243,19 +235,19 @@ export class AssignedExams {
     } catch (error: unknown) {
       this.handleResumeError(error);
     } finally {
-      this._activeOperation.set(null);
+      this.activeOperation.set(null);
     }
   }
 
   protected async checkStartStatus(exam: AssignedExam): Promise<void> {
     if (
       this.uncertainStartExamId() !== exam.id ||
-      this._activeOperation() ||
-      this._instructionsDialogOpen()
+      this.activeOperation() ||
+      this.instructionsDialogOpen()
     ) {
       return;
     }
-    this._activeOperation.set({
+    this.activeOperation.set({
       examId: exam.id,
       label: 'Checking attempt status…',
     });
@@ -266,19 +258,19 @@ export class AssignedExams {
         this.navigateToAttempt(exam.id, response);
       }
     } finally {
-      this._activeOperation.set(null);
+      this.activeOperation.set(null);
     }
   }
   private async startAttempt(exam: AssignedExam): Promise<void> {
     if (
-      this._activeOperation() ||
-      this._instructionsDialogOpen() ||
+      this.activeOperation() ||
+      this.instructionsDialogOpen() ||
       this.uncertainStartExamId() === exam.id
     ) {
       return;
     }
 
-    this._activeOperation.set({
+    this.activeOperation.set({
       examId: exam.id,
       label: 'Starting exam…',
     });
@@ -292,8 +284,8 @@ export class AssignedExams {
         this.handleStartResponse(exam, response);
       }
     } catch (error: unknown) {
-      if (this.isUncertainStartFailure(error)) {
-        this._uncertainStartExam.set(exam);
+      if (isUncertainApiFailure(error)) {
+        this.uncertainStartExam.set(exam);
         this.notifications.warning(
           'The start request outcome is uncertain. Checking the server for an existing attempt.',
         );
@@ -308,7 +300,7 @@ export class AssignedExams {
         }
       }
     } finally {
-      this._activeOperation.set(null);
+      this.activeOperation.set(null);
     }
   }
 
@@ -322,13 +314,13 @@ export class AssignedExams {
         ),
       );
       if (detail.id !== exam.id) {
-        this._uncertainStartExam.set(exam);
+        this.uncertainStartExam.set(exam);
         return null;
       }
 
       this.updateExamDetail(detail);
       if (!detail.attempt) {
-        this._uncertainStartExam.set(null);
+        this.uncertainStartExam.set(null);
         this.notifications.info(
           'The server confirms no attempt was created. You can review the instructions and try again.',
         );
@@ -336,7 +328,7 @@ export class AssignedExams {
       }
 
       if (detail.attempt.status !== 'in-progress') {
-        this._uncertainStartExam.set(null);
+        this.uncertainStartExam.set(null);
         this.notifications.warning(
           'The server reports that this exam attempt is already submitted and cannot be reopened.',
         );
@@ -349,15 +341,15 @@ export class AssignedExams {
         ),
       );
       if (response.examId !== exam.id) {
-        this._uncertainStartExam.set(exam);
+        this.uncertainStartExam.set(exam);
         return null;
       }
-      if (this.isActiveAttempt(response)) {
-        this._uncertainStartExam.set(null);
+      if (response.status === 'in-progress') {
+        this.uncertainStartExam.set(null);
         return response;
       }
 
-      this._uncertainStartExam.set(null);
+      this.uncertainStartExam.set(null);
       this.notifications.warning(
         'The existing attempt has been submitted and cannot be resumed.',
       );
@@ -365,14 +357,14 @@ export class AssignedExams {
       return null;
     } catch (error: unknown) {
       if (!isAuthenticationFailure(error)) {
-        this._uncertainStartExam.set(exam);
+        this.uncertainStartExam.set(exam);
       }
       return null;
     }
   }
 
   private updateExamDetail(detail: AssignedExamDetailResponse): void {
-    const response = this._response();
+    const response = this.response();
 
     if (!response) {
       return;
@@ -386,10 +378,10 @@ export class AssignedExams {
 
   private handleStartResponse(exam: AssignedExam, response: StudentAttemptResponse): void {
     if (response.examId !== exam.id) {
-      this._uncertainStartExam.set(exam);
+      this.uncertainStartExam.set(exam);
       return;
     }
-    if (!this.isActiveAttempt(response)) {
+    if (response.status !== 'in-progress') {
       this.notifications.warning(
         'The server did not return an active attempt. Refresh the exam list to check its status.',
       );
@@ -397,14 +389,8 @@ export class AssignedExams {
       return;
     }
 
-    this._uncertainStartExam.set(null);
+    this.uncertainStartExam.set(null);
     this.navigateToAttempt(exam.id, response);
-  }
-  private isActiveAttempt(response: StudentAttemptResponse): response is InProgressAttemptResponse {
-    return response.status === 'in-progress';
-  }
-  private isUncertainStartFailure(error: unknown): boolean {
-    return !(error instanceof ApiError) || error.kind === 'network' || error.status >= 500;
   }
   private notifyStartFailure(error: unknown): void {
     if (!(error instanceof ApiError)) {
@@ -467,33 +453,26 @@ export class AssignedExams {
     );
   }
 
-  private navigateToAttempt(examId: number, response: InProgressAttemptResponse): void {
-    void this.router
-      .navigate(['/student', 'exams', examId, 'attempt'], {
+  private async navigateToAttempt(examId: number, response: InProgressAttemptResponse): Promise<void> {
+    try {
+      const navigated = await this.router.navigate(['/student', 'exams', examId, 'attempt'], {
         queryParams: { attemptId: response.id },
-        info: {
-          attemptResponse: response,
-        },
-      })
-      .then((navigated) => {
-        if (!navigated) {
-          this.notifications.error(
-            'Your attempt is active, but the exam page could not be opened. Resume it from Assigned exams.',
-          );
-        }
-      })
-      .catch((_error: unknown) => {
-        this.notifications.error(
-          'Your attempt is active, but the exam page could not be opened. Resume it from Assigned exams.',
-        );
+        info: { attemptResponse: response },
       });
+      if (navigated) return;
+    } catch {
+      // The active attempt can be resumed even if navigation fails.
+    }
+    this.notifications.error(
+      'Your attempt is active, but the exam page could not be opened. Resume it from Assigned exams.',
+    );
   }
 
   private acceptResponse(response: AssignedExamsResponse): void {
     const serverTimeMs = Date.parse(response.serverTime);
 
     if (!Number.isFinite(serverTimeMs) || !Array.isArray(response.data)) {
-      this._errorMessage.set(
+      this.errorMessage.set(
         'The server returned an invalid assigned-exams response. Refresh to try again.',
       );
       return;
@@ -506,8 +485,8 @@ export class AssignedExams {
       receivedAtWallMs,
     });
     this._clockTick.set(receivedAtWallMs);
-    this._response.set(response);
-    this._errorMessage.set(null);
+    this.response.set(response);
+    this.errorMessage.set(null);
   }
   private getSectionId(exam: AssignedExam, serverNowMs: number): ExamSectionId {
     if (exam.attempt?.status === 'in-progress') {
@@ -529,14 +508,7 @@ export class AssignedExams {
     }
     const state = this.getAvailabilityState(exam, serverNowMs);
 
-    switch (state) {
-      case 'upcoming':
-        return 'upcoming';
-      case 'open':
-        return 'available';
-      case 'closed':
-        return 'closed';
-    }
+    return state === 'open' ? 'available' : state;
   }
 
   private getAvailabilityState(exam: AssignedExam, serverNowMs: number): AssignedExam['state'] {

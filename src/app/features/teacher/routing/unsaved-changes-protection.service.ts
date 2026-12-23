@@ -56,19 +56,13 @@ export class UnsavedChangesProtectionService {
       },
     ), this.destroyRef);
 
-    this.pendingDecision = firstValueFrom(dialogRef.afterClosed())
-      .then((leave) => {
-        this.pendingDecision = null;
-        if (leave) {
-          this.allowLeaving();
-          return true;
-        }
-        return false;
+    this.pendingDecision = firstValueFrom(dialogRef.afterClosed(), { defaultValue: false })
+      .then(leave => {
+        if (leave) this.allowLeaving();
+        return leave === true;
       })
-      .catch(() => {
-        this.pendingDecision = null;
-        return false;
-      });
+      .catch(() => false)
+      .finally(() => { this.pendingDecision = null; });
 
     return this.pendingDecision;
   }

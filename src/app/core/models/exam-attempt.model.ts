@@ -2,11 +2,11 @@ import { isRecord, isPositiveInteger, isDateString } from './api-validation';
 import type { ResultSummary } from './result.model';
 import type {
   AttemptAnswer,
-  AttemptAnswerFields,
   AttemptAnswerUpdate,
   AttemptQuestion,
   AttemptQuestionOption,
 } from './question.models';
+import { parseAttemptAnswer } from './question.models';
 
 export interface NegativeMarkingSettings {
   readonly enabled: boolean;
@@ -223,95 +223,6 @@ function parseQuestion(value: unknown): AttemptQuestion | null {
   return null;
 }
 
-function parseAnswer(value: unknown, question: AttemptQuestion): AttemptAnswer | null {
-  if (!isRecord(value)) {
-    return null;
-  }
-
-  const answer: AttemptAnswerFields = {};
-
-  const markedForReview = value['markedForReview'];
-  if (markedForReview !== undefined) {
-    if (typeof markedForReview !== 'boolean') {
-      return null;
-    }
-    answer.markedForReview = markedForReview;
-  }
-
-  const savedAt = value['savedAt'];
-  if (savedAt !== undefined) {
-    if (!isDateString(savedAt)) {
-      return null;
-    }
-    answer.savedAt = savedAt;
-  }
-
-  switch (question.type) {
-    case 'single':
-    case 'multiple': {
-      if (value['value'] !== undefined || value['text'] !== undefined) {
-        return null;
-      }
-
-      const rawOptionIds = value['optionIds'];
-      if (rawOptionIds !== undefined) {
-        if (!Array.isArray(rawOptionIds)) {
-          return null;
-        }
-        const optionIdValues: readonly unknown[] = rawOptionIds;
-        const optionIds: string[] = [];
-
-        for (const optionId of optionIdValues) {
-          if (
-            typeof optionId !== 'string' ||
-            !(question.options ?? []).some((option) => option.id === optionId)
-          ) {
-            return null;
-          }
-          optionIds.push(optionId);
-        }
-
-        if (
-          new Set(optionIds).size !== optionIds.length ||
-          (question.type === 'single' && optionIds.length > 1)
-        ) {
-          return null;
-        }
-        answer.optionIds = optionIds;
-      }
-      break;
-    }
-    case 'truefalse': {
-      if (value['optionIds'] !== undefined || value['text'] !== undefined) {
-        return null;
-      }
-      const answerValue = value['value'];
-      if (answerValue !== undefined) {
-        if (answerValue !== null && typeof answerValue !== 'boolean') {
-          return null;
-        }
-        answer.value = answerValue;
-      }
-      break;
-    }
-    case 'text': {
-      if (value['optionIds'] !== undefined || value['value'] !== undefined) {
-        return null;
-      }
-      const answerText = value['text'];
-      if (answerText !== undefined) {
-        if (typeof answerText !== 'string' || answerText.length > 500) {
-          return null;
-        }
-        answer.text = answerText;
-      }
-      break;
-    }
-  }
-
-  return answer;
-}
-
 function parseAnswers(
   value: unknown,
   questions: readonly AttemptQuestion[],
@@ -331,7 +242,7 @@ function parseAnswers(
       return null;
     }
 
-    const answer = parseAnswer(rawAnswer, question);
+    const answer = parseAttemptAnswer(rawAnswer, question);
     if (!answer) {
       return null;
     }

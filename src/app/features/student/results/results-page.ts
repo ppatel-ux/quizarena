@@ -7,6 +7,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, EMPTY, Subject, switchMap, tap } from 'rxjs';
 import { ApiError } from '../../../core/models/api-error.model';
+import { parsePositiveInteger } from '../../../core/models/api-validation';
 import { canViewExamResult, findExamForAttempt } from '../../../core/models/assigned-exams.model';
 import { AttemptQuestion } from '../../../core/models/question.models';
 import { AssignedExamsApiService } from '../assigned-exams/assigned-exams-api.service';
@@ -59,9 +60,8 @@ export class ResultsPage {
     this.result.set(null);
     this.error.set('');
     this.releaseAt.set(null);
-    const id = this.route.snapshot.paramMap.get('attemptId') ?? '';
-    const attemptId = Number(id);
-    if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(attemptId)) {
+    const attemptId = parsePositiveInteger(this.route.snapshot.paramMap.get('attemptId'));
+    if (attemptId === null) {
       this.error.set('This result link is invalid.');
       return EMPTY;
     }

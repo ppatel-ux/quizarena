@@ -20,16 +20,6 @@
       <p>{{ error }}</p>
       <button mat-flat-button type="button" (click)="retryInitialization()">Try again</button>
     </section>
-  } @else if (attemptState.status() === 'submitted' && !attemptState.hasConfirmedSubmission()) {
-    <section class="page-message" role="status" aria-live="polite">
-      <mat-spinner [diameter]="24" aria-label="Checking submission status" />
-      <p>{{ submission.message() ?? 'Checking the server before confirming submission…' }}</p>
-      @if (submission.canRetry()) {
-        <button mat-stroked-button type="button" (click)="retrySubmission()">
-          Retry status check
-        </button>
-      }
-    </section>
   } @else if (attemptState.status() === 'submitted') {
     <section class="page-message" role="status" aria-labelledby="attempt-finished-title">
       <h2 id="attempt-finished-title">Attempt submitted</h2>

@@ -18,3 +18,21 @@ export class ApiError extends Error {
     this.name = 'ApiError';
   }
 }
+
+export function isUncertainApiFailure(error: unknown): boolean {
+  return !(error instanceof ApiError) || error.kind === 'network' || error.status >= 500;
+}
+
+export function getApiErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ApiError && error.kind === 'network') {
+    return 'Unable to connect to the server. Check your connection and retry.';
+  }
+  return error instanceof Error ? error.message : fallback;
+}
+
+export function getListErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ApiError && error.status >= 500 && error.kind !== 'network') {
+    return 'The server is temporarily unavailable. Retry in a moment.';
+  }
+  return getApiErrorMessage(error, fallback);
+}

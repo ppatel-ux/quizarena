@@ -6,7 +6,7 @@ import { API_BASE_URL } from '../../../core/http/api-base-url.token';
 import {
   QuestionListQuery,
   QuestionListResponse,
-  QuestionMutation,
+  QuestionSaveRequest,
   QuestionSubject,
   TeacherQuestion,
   parseQuestionListResponse,
@@ -95,18 +95,18 @@ export class QuestionBankApiService {
       );
   }
 
-  createQuestion(request: QuestionMutation): Observable<TeacherQuestion> {
+  createQuestion(request: QuestionSaveRequest): Observable<TeacherQuestion> {
     return this.http
       .post<unknown>(`${this.apiBaseUrl}/questions`, request)
-      .pipe(map((response) => this.parseMutationResponse(response)));
+      .pipe(map((response) => this.parseSavedQuestion(response)));
   }
 
-  updateQuestion(questionId: number, request: QuestionMutation): Observable<TeacherQuestion> {
+  updateQuestion(questionId: number, request: QuestionSaveRequest): Observable<TeacherQuestion> {
     return this.http
       .put<unknown>(`${this.apiBaseUrl}/questions/${questionId}`, request)
       .pipe(
         map((response) => {
-          const question = this.parseMutationResponse(response);
+          const question = this.parseSavedQuestion(response);
           if (question.id !== questionId) {
             throw new Error('The server returned a different question after the update.');
           }
@@ -120,7 +120,7 @@ export class QuestionBankApiService {
       .post<unknown>(`${this.apiBaseUrl}/questions/${questionId}/archive`, {})
       .pipe(
         map((response) => {
-          const question = this.parseMutationResponse(response);
+          const question = this.parseSavedQuestion(response);
           if (question.id !== questionId || question.status !== 'archived') {
             throw new Error('The server did not confirm the question archive.');
           }
@@ -134,7 +134,7 @@ export class QuestionBankApiService {
       .post<unknown>(`${this.apiBaseUrl}/questions/${questionId}/unarchive`, {})
       .pipe(
         map((response) => {
-          const question = this.parseMutationResponse(response);
+          const question = this.parseSavedQuestion(response);
           if (question.id !== questionId || question.status !== 'active') {
             throw new Error('The server did not confirm the question restoration.');
           }
@@ -147,7 +147,7 @@ export class QuestionBankApiService {
     return this.http.delete<void>(`${this.apiBaseUrl}/questions/${questionId}`);
   }
 
-  private parseMutationResponse(value: unknown): TeacherQuestion {
+  private parseSavedQuestion(value: unknown): TeacherQuestion {
     const question = parseTeacherQuestion(value);
     if (!question) {
       throw new Error('The server returned invalid saved-question data.');

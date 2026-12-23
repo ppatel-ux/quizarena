@@ -6,7 +6,7 @@
         @if (isPublished()) {
           Edit published exam
         } @else {
-          {{ isEditing() ? 'Edit exam draft' : 'Create exam draft' }}
+          {{ isEditing ? 'Edit exam draft' : 'Create exam draft' }}
         }
       </h1>
       <p class="page-description">
@@ -28,18 +28,18 @@
     <p class="loading-message" role="status" aria-live="polite">Loading exam…</p>
   }
 
-  @if (isPublishing()) {
+  @if (saveStatus() === 'publishing') {
     <p class="loading-message" role="status" aria-live="polite">
       Publishing exam and verifying its saved status…
     </p>
-  } @else if (isReconciling()) {
+  } @else if (saveStatus() === 'checking-save' || saveStatus() === 'checking-publish') {
     <p class="loading-message" role="status" aria-live="polite">Checking the server exam status…</p>
   }
 
   @if (errorMessage()) {
     <section class="inline-error" role="alert">
       <p>{{ errorMessage() }}</p>
-      @if (isEditing() && !exam() && !isLoading()) {
+      @if (isEditing && !exam() && !isLoading()) {
         <button mat-stroked-button type="button" (click)="retryExam()">Retry loading</button>
       }
     </section>
@@ -60,26 +60,25 @@
     <p class="field-error" role="alert">{{ domainError() }}</p>
   }
 
-  @if (serverConflict()) {
+  @if (saveStatus() === 'conflict') {
     <section class="inline-error" role="alert">
       <p>The server exam changed while you were editing. Reload before making another change.</p>
-      <button mat-stroked-button type="button" (click)="reloadServerExam()" [disabled]="isReconciling()">
+      <button mat-stroked-button type="button" (click)="retryExam()">
         Reload server version
       </button>
     </section>
   }
 
-  @if (mutationUncertain()) {
+  @if (saveStatus() === 'uncertain-save' || saveStatus() === 'uncertain-publish') {
     <section class="inline-warning" role="alert">
-      <p>Do not repeat this mutation until its server outcome is checked.</p>
-      @if (isEditing() || examId() !== null) {
+      <p>Check the exam status before trying again.</p>
+      @if (isEditing || examId() !== null) {
         <button
           mat-stroked-button
           type="button"
-          (click)="checkMutationOutcome()"
-          [disabled]="isReconciling()"
+          (click)="checkSaveOutcome()"
         >
-          {{ publishOutcomeUncertain() ? 'Check publish status' : 'Check save outcome' }}
+          {{ saveStatus() === 'uncertain-publish' ? 'Check publish status' : 'Check save outcome' }}
         </button>
       } @else {
         <a mat-button routerLink="/teacher/exams" [queryParams]="listQueryParams">
@@ -89,19 +88,19 @@
     </section>
   }
 
-  @if (retryableMutation()) {
-    <button mat-stroked-button type="button" (click)="retryMutation()" [disabled]="isMutating()">
-      {{ pendingSaveForPublish() ? 'Retry save and publish' : 'Retry save' }}
+  @if (saveStatus() === 'retry-save') {
+    <button mat-stroked-button type="button" (click)="retrySave()" [disabled]="saveBlocked()">
+      {{ pendingSaveForPublish ? 'Retry save and publish' : 'Retry save' }}
     </button>
   }
 
-  @if (retryablePublish() && !retryableMutation()) {
-    <button mat-stroked-button type="button" (click)="retryMutation()" [disabled]="isMutating()">
+  @if (saveStatus() === 'retry-publish') {
+    <button mat-stroked-button type="button" (click)="retrySave()" [disabled]="saveBlocked()">
       Retry publish
     </button>
   }
 
-  @if (!isEditing() && examId() !== null && exam()?.status === 'draft') {
+  @if (!isEditing && examId() !== null && exam()?.status === 'draft') {
     <p class="helper-text">
       Draft saved. If you leave this page, continue later from
       <a [routerLink]="['/teacher/exams', examId(), 'edit']" [queryParams]="listQueryParams">
@@ -110,7 +109,7 @@
     </p>
   }
 
-  @if (isEditing() && !exam() && !isLoading()) {
+  @if (isEditing && !exam() && !isLoading()) {
     <p class="empty-state">Exam details are unavailable. Reload the exam or return to the list.</p>
   } @else if (!isLoading()) {
     <form [formGroup]="form" (ngSubmit)="saveDraft()" novalidate>
@@ -275,12 +274,12 @@
             class="selected-list"
             formArrayName="questions"
             cdkDropList
-            [cdkDropListDisabled]="isPublished() || isMutating()"
+            [cdkDropListDisabled]="isPublished() || saveBlocked()"
             (cdkDropListDropped)="reorderQuestion($event)"
             aria-label="Selected exam questions. Use move up and down buttons to reorder."
           >
             @for (selection of selectedQuestions.controls; track selection; let index = $index) {
-              <article class="selected-question" cdkDrag [cdkDragDisabled]="isPublished() || isMutating()">
+              <article class="selected-question" cdkDrag [cdkDragDisabled]="isPublished() || saveBlocked()">
                 <span class="question-index" aria-hidden="true">{{ index + 1 }}</span>
                 <div class="selected-question-content" [formGroupName]="index">
                   @if (questionInfo(selection.controls.questionId.value); as detail) {
@@ -309,7 +308,7 @@
                     mat-button
                     type="button"
                     (click)="moveQuestion(index, -1)"
-                    [disabled]="index === 0 || isMutating()"
+                    [disabled]="index === 0 || saveBlocked()"
                     [attr.aria-label]="'Move question ' + (index + 1) + ' up'"
                   >
                     Move up
@@ -318,7 +317,7 @@
                     mat-button
                     type="button"
                     (click)="moveQuestion(index, 1)"
-                    [disabled]="index === selectedQuestions.length - 1 || isMutating()"
+                    [disabled]="index === selectedQuestions.length - 1 || saveBlocked()"
                     [attr.aria-label]="'Move question ' + (index + 1) + ' down'"
                   >
                     Move down
@@ -328,7 +327,7 @@
                     class="danger-action"
                     type="button"
                     (click)="removeQuestion(index)"
-                    [disabled]="isMutating()"
+                    [disabled]="saveBlocked()"
                     [attr.aria-label]="'Remove question ' + (index + 1)"
                   >
                     Remove
@@ -426,7 +425,7 @@
                     class="add-action"
                     type="button"
                     (click)="addQuestion(question)"
-                    [disabled]="isQuestionSelected(question.id) || selectedQuestions.length >= 100 || isMutating()"
+                    [disabled]="isQuestionSelected(question.id) || selectedQuestions.length >= 100 || saveBlocked()"
                   >
                     @if (isQuestionSelected(question.id)) {
                       Selected
@@ -467,50 +466,42 @@
       }
 
       <footer class="form-actions">
-        <button mat-button class="danger-action" type="button" (click)="cancel()" [disabled]="isMutating()">Cancel</button>
+        <button mat-button class="danger-action" type="button" (click)="cancel()" [disabled]="saveBlocked()">Cancel</button>
+        <button
+          mat-flat-button
+          class="action-button"
+          [class.secondary-action]="!isPublished()"
+          type="submit"
+          [disabled]="
+            saveBlocked() ||
+            (isEditing && !exam())
+          "
+        >
+          @if (saveStatus() === 'saving') {
+            Saving…
+          } @else if (saveStatus() === 'checking-save') {
+            Checking status…
+          } @else {
+            {{ isPublished() ? 'Save changes' : 'Save draft' }}
+          }
+        </button>
         @if (!isPublished()) {
           <button
-            mat-stroked-button
+            mat-flat-button
+            class="action-button success-action"
             type="button"
             (click)="publish()"
-            [disabled]="
-              serverConflict() ||
-              mutationUncertain() ||
-              publishOutcomeUncertain() ||
-              isMutating() ||
-              isLoading() ||
-              (isEditing() && !exam())
-            "
+            [disabled]="saveBlocked() || isLoading() || (isEditing && !exam())"
           >
-            @if (isPublishing()) {
+            @if (saveStatus() === 'publishing') {
               Publishing…
+            } @else if (saveStatus() === 'checking-publish') {
+              Checking status…
             } @else {
               Publish exam
             }
           </button>
         }
-        <button
-          mat-flat-button
-          color="primary"
-          type="submit"
-          [disabled]="
-            serverConflict() ||
-            mutationUncertain() ||
-            publishOutcomeUncertain() ||
-            isMutating() ||
-            (isEditing() && !exam())
-          "
-        >
-          @if (isSaving()) {
-            Saving…
-          } @else if (isPublishing()) {
-            Publishing…
-          } @else if (isReconciling()) {
-            Checking status…
-          } @else {
-            {{ isPublished() ? 'Save permitted changes' : 'Save draft' }}
-          }
-        </button>
       </footer>
     </form>
   }

@@ -1,7 +1,7 @@
 import { isRecord, isPositiveInteger } from './api-validation';
 import {
   AttemptAnswer,
-  AttemptAnswerFields,
+  parseAttemptAnswer,
   AttemptAnswerUpdate,
   AttemptQuestion,
 } from './question.models';
@@ -29,101 +29,12 @@ export interface AttemptRecoveryRecord {
   readonly updatedAt: string;
 }
 
-function parseAnswer(value: unknown, question: AttemptQuestion): AttemptAnswer | null {
-  if (!isRecord(value)) {
-    return null;
-  }
-  if (
-    Object.keys(value).some(
-      (key) =>
-        key !== 'optionIds' &&
-        key !== 'value' &&
-        key !== 'text' &&
-        key !== 'markedForReview' &&
-        key !== 'savedAt',
-    )
-  ) {
-    return null;
-  }
+function parseStoredAnswer(value: unknown, question: AttemptQuestion): AttemptAnswer | null {
+  if (!isRecord(value)) return null;
+  const allowedFields = ['optionIds', 'value', 'text', 'markedForReview', 'savedAt'];
+  if (Object.keys(value).some((key) => !allowedFields.includes(key))) return null;
 
-  const markedForReview = value['markedForReview'];
-  const savedAt = value['savedAt'];
-  if (
-    (markedForReview !== undefined && typeof markedForReview !== 'boolean') ||
-    (savedAt !== undefined &&
-      (typeof savedAt !== 'string' || !Number.isFinite(Date.parse(savedAt))))
-  ) {
-    return null;
-  }
-
-  const answer: AttemptAnswerFields = {};
-  if (markedForReview !== undefined) {
-    answer.markedForReview = markedForReview;
-  }
-  if (savedAt !== undefined) {
-    answer.savedAt = savedAt;
-  }
-
-  switch (question.type) {
-    case 'single':
-    case 'multiple': {
-      if (value['value'] !== undefined || value['text'] !== undefined) {
-        return null;
-      }
-      const optionIds = value['optionIds'];
-      if (optionIds !== undefined) {
-        if (!Array.isArray(optionIds)) {
-          return null;
-        }
-        const ids = optionIds as unknown[];
-        if (
-          ids.some(
-            (id) =>
-              typeof id !== 'string' ||
-              !question.options.some((option) => option.id === id),
-          ) ||
-          new Set(ids).size !== ids.length ||
-          (question.type === 'single' && ids.length > 1)
-        ) {
-          return null;
-        }
-        answer.optionIds = ids as string[];
-      }
-      break;
-    }
-    case 'truefalse': {
-      if (value['optionIds'] !== undefined || value['text'] !== undefined) {
-        return null;
-      }
-      const booleanValue = value['value'];
-      if (
-        booleanValue !== undefined &&
-        booleanValue !== null &&
-        typeof booleanValue !== 'boolean'
-      ) {
-        return null;
-      }
-      if (booleanValue !== undefined) {
-        answer.value = booleanValue;
-      }
-      break;
-    }
-    case 'text': {
-      if (value['optionIds'] !== undefined || value['value'] !== undefined) {
-        return null;
-      }
-      const text = value['text'];
-      if (text !== undefined && (typeof text !== 'string' || text.length > 500)) {
-        return null;
-      }
-      if (text !== undefined) {
-        answer.text = text;
-      }
-      break;
-    }
-  }
-
-  return answer;
+  return parseAttemptAnswer(value, question);
 }
 
 function parseAnswerUpdate(
@@ -152,7 +63,7 @@ function parseAnswerUpdate(
   }
 
   if (hasOptionIds) {
-    const parsed = parseAnswer({ optionIds: value['optionIds'] }, question);
+    const parsed = parseStoredAnswer({ optionIds: value['optionIds'] }, question);
     if (!parsed || !parsed.optionIds) {
       return null;
     }
@@ -162,7 +73,7 @@ function parseAnswerUpdate(
   }
 
   if (hasBooleanValue) {
-    const parsed = parseAnswer({ value: value['value'] }, question);
+    const parsed = parseStoredAnswer({ value: value['value'] }, question);
     if (!parsed || parsed.value === undefined) {
       return null;
     }
@@ -172,7 +83,7 @@ function parseAnswerUpdate(
   }
 
   if (hasText) {
-    const parsed = parseAnswer({ text: value['text'] }, question);
+    const parsed = parseStoredAnswer({ text: value['text'] }, question);
     if (!parsed || parsed.text === undefined) {
       return null;
     }
@@ -267,7 +178,7 @@ export function parseAttemptRecoveryRecord(
     if (rawAnswer === null) {
       confirmedAnswers[questionId] = null;
     } else {
-      const answer = parseAnswer(rawAnswer, question);
+      const answer = parseStoredAnswer(rawAnswer, question);
       if (!answer) {
         return null;
       }

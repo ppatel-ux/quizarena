@@ -1,114 +1,66 @@
 import { Service } from '@angular/core';
+import { isRecord, isDateString } from '../models/api-validation';
 import type { SessionReadResult, SessionStorageResult, StoredSession } from '../models/auth.models';
 
 export const AUTH_SESSION_STORAGE_KEY = 'quizarena:auth:session';
 
 @Service()
 export class AuthStorageService {
-  private readonly storageKey = AUTH_SESSION_STORAGE_KEY;
-
   readSession(): SessionReadResult {
     let rawSession: string | null;
+    try {
+      rawSession = localStorage.getItem(AUTH_SESSION_STORAGE_KEY);
+    } catch {
+      return { status: 'error', message: 'Unable to access stored session.' };
+    }
+    if (rawSession === null) return { status: 'missing' };
 
     try {
-      rawSession = localStorage.getItem(this.storageKey);
-    } catch {
-      return {
-        status: 'error',
-        message: 'Unable to access stored session.'
-      };
-    }
-
-    if (rawSession === null) {
-      return { status: 'missing' };
-    }
-
-    let parsedSession: unknown;
-    try {
-      parsedSession = JSON.parse(rawSession);
-    } catch {
-      return this.removeInvalidSession();
-    }
-
-    if (!this.isStoredSession(parsedSession)) {
-      return this.removeInvalidSession();
-    }
-
-    return {
-      status: 'found',
-      session: {
-        accessToken: parsedSession.accessToken,
-        expiresAt: parsedSession.expiresAt
+      const parsed: unknown = JSON.parse(rawSession);
+      if (this.isStoredSession(parsed)) {
+        const { accessToken, expiresAt } = parsed;
+        return { status: 'found', session: { accessToken, expiresAt } };
       }
-    };
+    } catch {
+      // Invalid JSON is handled like any other invalid session data.
+    }
+    return this.removeInvalidSession();
   }
 
   writeSession(session: StoredSession): SessionStorageResult {
     if (!this.isStoredSession(session)) {
-      return {
-        success: false,
-        message: 'Invalid session data.'
-      };
+      return { success: false, message: 'Invalid session data.' };
     }
 
-    const storedSession: StoredSession = {
-      accessToken: session.accessToken,
-      expiresAt: session.expiresAt
-    };
-
+    const { accessToken, expiresAt } = session;
     try {
-      localStorage.setItem(
-        this.storageKey,
-        JSON.stringify(storedSession)
-      );
-
+      localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify({ accessToken, expiresAt }));
       return { success: true };
     } catch {
-      return {
-        success: false,
-        message: 'Unable to persist authentication session.'
-      };
+      return { success: false, message: 'Unable to persist authentication session.' };
     }
   }
 
   removeSession(): SessionStorageResult {
     try {
-      // Preserve unrelated local-storage entries.
-      localStorage.removeItem(this.storageKey);
-
+      localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
       return { success: true };
     } catch {
-      return {
-        success: false,
-        message: 'Unable to remove authentication session.'
-      };
+      return { success: false, message: 'Unable to remove authentication session.' };
     }
   }
 
   private isStoredSession(value: unknown): value is StoredSession {
-    return (
-      typeof value === 'object' &&
-      value !== null &&
-      !Array.isArray(value) &&
-      'accessToken' in value &&
-      typeof value.accessToken === 'string' &&
-      value.accessToken.trim().length > 0 &&
-      'expiresAt' in value &&
-      typeof value.expiresAt === 'string' &&
-      Number.isFinite(Date.parse(value.expiresAt))
-    );
+    return isRecord(value) &&
+      typeof value['accessToken'] === 'string' &&
+      value['accessToken'].trim().length > 0 &&
+      isDateString(value['expiresAt']);
   }
 
   private removeInvalidSession(): SessionReadResult {
     const result = this.removeSession();
-
-    if (!result.success) {
-      return {
-        status: 'error',
-        message: 'Invalid session found, but unable to remove it.'
-      };
-    }
-
-    return { status: 'invalid' };
+    return result.success
+      ? { status: 'invalid' }
+      : { status: 'error', message: 'Invalid session found, but unable to remove it.' };
   }
 }

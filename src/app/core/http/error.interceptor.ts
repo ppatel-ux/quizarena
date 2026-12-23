@@ -1,7 +1,4 @@
-import {
-  HttpErrorResponse,
-  HttpInterceptorFn
-} from '@angular/common/http';
+import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { catchError, throwError } from 'rxjs';
 
 import { ApiError } from '../models/api-error.model';
@@ -10,46 +7,33 @@ import { isRecord } from '../models/api-validation';
 export const errorInterceptor: HttpInterceptorFn = (request, next) => {
   return next(request).pipe(
     catchError((error: unknown) => {
-      if (!(error instanceof HttpErrorResponse)) {
-        return throwError(() => error);
-      }
-
-      return throwError(() => normalizeError(error));
+      const responseError = error instanceof HttpErrorResponse ? normalizeError(error) : error;
+      return throwError(() => responseError);
     })
   );
 };
 
+// Convert HTTP failures into the standard error used throughout QuizArena.
 function normalizeError(error: HttpErrorResponse): ApiError {
   const response: unknown = error.error;
   const body = isRecord(response) ? response : null;
-  const code = getNonEmptyString(body?.['code']);
-  const backendMessage = getNonEmptyString(body?.['message']);
-  const fieldErrors = getFieldErrors(body?.['fieldErrors']);
-  const details = body?.['details'];
-  const message = backendMessage ?? getFallbackMessage(error.status);
 
   return new ApiError(
     error.status,
-    code,
-    message,
+    getNonEmptyString(body?.['code']),
+    getNonEmptyString(body?.['message']) ?? getFallbackMessage(error.status),
     error.status === 0 ? 'network' : 'http',
-    fieldErrors,
-    details
+    getFieldErrors(body?.['fieldErrors']),
+    body?.['details']
   );
 }
 
 function getNonEmptyString(value: unknown): string | null {
-  return typeof value === 'string' && value.trim().length > 0
-    ? value
-    : null;
+  return typeof value === 'string' && value.trim() !== '' ? value : null;
 }
 
-function getFieldErrors(
-  value: unknown
-): Readonly<Record<string, string>> | undefined {
-  if (!isRecord(value)) {
-    return undefined;
-  }
+function getFieldErrors(value: unknown): Readonly<Record<string, string>> | undefined {
+  if (!isRecord(value)) return undefined;
 
   const fieldErrors: Record<string, string> = {};
 
@@ -59,9 +43,7 @@ function getFieldErrors(
     }
   }
 
-  return Object.keys(fieldErrors).length > 0
-    ? fieldErrors
-    : undefined;
+  return Object.keys(fieldErrors).length > 0 ? fieldErrors : undefined;
 }
 
 function getFallbackMessage(status: number): string {

@@ -84,7 +84,8 @@ html[data-theme='dark'] {
   color-scheme: dark;
 }
 
-.add-action {
+.add-action,
+.action-button {
   flex-shrink: 0;
   @include mat.button-overrides((
     filled-container-shape: var(--qa-radius-md),
@@ -98,6 +99,47 @@ html[data-theme='dark'] {
     outlined-label-text-weight: 600,
     outlined-label-text-tracking: 0,
     outlined-outline-color: var(--qa-color-border)
+  ));
+}
+
+.success-action {
+  @include mat.button-overrides((
+    filled-container-color: var(--qa-color-success),
+    filled-label-text-color: var(--qa-color-on-success),
+    filled-state-layer-color: var(--qa-color-on-success),
+    filled-ripple-color: color-mix(in srgb, var(--qa-color-on-success) 12%, transparent)
+  ));
+}
+
+.secondary-action[mat-flat-button] {
+  @include mat.button-overrides((
+    filled-container-color: var(--qa-color-surface),
+    filled-label-text-color: var(--qa-color-text),
+    filled-state-layer-color: var(--qa-color-text),
+    filled-ripple-color: color-mix(in srgb, var(--qa-color-text) 12%, transparent)
+  ));
+  border: 1px solid var(--mat-sys-outline-variant);
+}
+
+.table-actions {
+  @include mat.button-overrides((
+    filled-container-shape: var(--qa-radius-md),
+    filled-container-height: 36px,
+    filled-horizontal-padding: 12px,
+    filled-label-text-weight: 600,
+    outlined-container-shape: var(--qa-radius-md),
+    outlined-container-height: 36px,
+    outlined-horizontal-padding: 10px,
+    outlined-outline-color: var(--qa-color-border),
+    outlined-label-text-weight: 600
+  ));
+}
+
+.results-action {
+  @include mat.button-overrides((
+    filled-container-color: var(--qa-color-primary-container),
+    filled-label-text-color: var(--qa-color-on-primary-container),
+    filled-state-layer-color: var(--qa-color-on-primary-container)
   ));
 }
 

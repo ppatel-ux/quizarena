@@ -23,14 +23,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.pending-warning {
-  padding: var(--qa-space-md);
-  border: 1px solid var(--qa-color-warning);
-  border-radius: var(--qa-radius-md);
-  background: var(--qa-color-warning-container);
-  color: var(--qa-color-on-warning-container);
-}
-
 mat-dialog-content {
   max-width: 34rem;
   color: var(--qa-color-text);

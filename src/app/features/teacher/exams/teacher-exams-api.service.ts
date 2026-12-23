@@ -10,7 +10,7 @@ import {
   TeacherExamDetail,
   TeacherExamListQuery,
   TeacherExamListResponse,
-  TeacherExamMutation,
+  ExamSaveRequest,
   parseTeacherExamDetail,
   parseTeacherExamList,
 } from '../../../core/models/teacher-exams.model';
@@ -38,7 +38,8 @@ export class TeacherExamsApiService {
     }
 
     return this.http
-      .get<unknown>(`${this.apiBaseUrl}/exams`, { params })
+      .get<unknown>(`${this.apiBaseUrl}/exams`, { params }) // unknown because we want to validate the response before returning it
+      // it is validated in the map operator below, and if it is invalid, an error is thrown
       .pipe(
         map((response) => {
           const parsed = parseTeacherExamList(response);
@@ -96,18 +97,18 @@ export class TeacherExamsApiService {
       );
   }
 
-  createExam(request: TeacherExamMutation): Observable<TeacherExamDetail> {
+  createExam(request: ExamSaveRequest): Observable<TeacherExamDetail> {
     return this.http
       .post<unknown>(`${this.apiBaseUrl}/exams`, request)
-      .pipe(map((response) => this.parseExamMutationResponse(response)));
+      .pipe(map((response) => this.parseSavedExam(response)));
   }
 
-  updateExam(examId: number, request: TeacherExamMutation): Observable<TeacherExamDetail> {
+  updateExam(examId: number, request: ExamSaveRequest): Observable<TeacherExamDetail> {
     return this.http
       .put<unknown>(`${this.apiBaseUrl}/exams/${examId}`, request)
       .pipe(
         map((response) => {
-          const exam = this.parseExamMutationResponse(response);
+          const exam = this.parseSavedExam(response);
           if (exam.id !== examId) {
             throw new Error('The server returned a different exam after the update.');
           }
@@ -121,7 +122,7 @@ export class TeacherExamsApiService {
       .post<unknown>(`${this.apiBaseUrl}/exams/${examId}/publish`, null)
       .pipe(
         map((response) => {
-          const exam = this.parseExamMutationResponse(response);
+          const exam = this.parseSavedExam(response);
           if (exam.id !== examId) {
             throw new Error('The server returned a different exam after publishing.');
           }
@@ -130,7 +131,7 @@ export class TeacherExamsApiService {
       );
   }
 
-  private parseExamMutationResponse(value: unknown): TeacherExamDetail {
+  private parseSavedExam(value: unknown): TeacherExamDetail {
     const exam = parseTeacherExamDetail(value);
     if (!exam) {
       throw new Error('The server returned invalid saved-exam data.');

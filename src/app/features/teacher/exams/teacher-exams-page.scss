@@ -4,6 +4,7 @@
 
 .teacher-exams {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--qa-space-lg);
   max-width: 1600px;
   margin: 0 auto;
@@ -38,7 +39,7 @@
 
 .filters {
   display: grid;
-  grid-template-columns: repeat(4, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: var(--qa-space-sm);
   align-items: start;
 }
@@ -48,6 +49,7 @@
 }
 
 .table-scroll {
+  min-width: 0;
   max-width: 100%;
   overflow: auto;
   border: 1px solid var(--qa-color-border);
@@ -55,27 +57,56 @@
   background: var(--qa-color-surface);
 }
 
-table {
-  width: 100%;
-  min-width: 1250px;
-  background: transparent;
-  color: var(--qa-color-text);
+table.teacher-table {
+  min-width: 1480px;
 }
 
-th {
-  color: var(--qa-color-text-secondary);
-  background: var(--qa-color-surface-raised);
+.mat-column-status,
+.mat-column-state {
+  width: 110px;
+}
+
+.mat-column-classes {
+  width: 154px;
+  overflow-wrap: anywhere;
+}
+
+.mat-column-questionCount,
+.mat-column-totalMarks,
+.mat-column-duration,
+.mat-column-passPercentage {
+  width: 94px;
+}
+
+.mat-column-opensAt,
+.mat-column-closesAt {
+  width: 130px;
+}
+
+.mat-column-attempts {
+  width: 130px;
+}
+
+.mat-column-actions {
+  width: 160px;
+}
+
+.exam-date,
+.exam-time,
+.attempt-count {
+  display: block;
   white-space: nowrap;
 }
 
-td {
-  border-bottom-color: var(--qa-color-border);
+.exam-time {
+  color: var(--qa-color-text-secondary);
 }
 
 .exam-title {
   color: var(--qa-color-primary);
   font-weight: 700;
   text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
 .exam-title:focus-visible {
@@ -149,16 +180,6 @@ td {
 .loading-message {
   margin: 0;
   color: var(--qa-color-text-secondary);
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  clip-path: inset(50%);
 }
 
 @media (max-width: 1000px) {

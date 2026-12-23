@@ -31,15 +31,14 @@ export class AttemptRecoveryService {
 
   private readonly _status = signal<AttemptRecoveryStatus>('idle');
   private readonly _warning = signal<string | null>(null);
-  private readonly _conflictCount = signal(0);
+  private readonly _hasConflicts = signal(false);
   private readonly _restoredChanges = signal(false);
 
   readonly status = this._status.asReadonly();
   readonly warning = this._warning.asReadonly();
-  readonly conflictCount = this._conflictCount.asReadonly();
   readonly restoredChanges = this._restoredChanges.asReadonly();
   readonly isChecking = computed(() => this._status() === 'checking');
-  readonly hasConflicts = computed(() => this._conflictCount() > 0);
+  readonly hasConflicts = this._hasConflicts.asReadonly();
 
   hasUnconfirmedRecovery(): boolean {
     return this.state.hasPendingAnswerChanges() || this.unresolvedRecord !== null;
@@ -130,7 +129,7 @@ export class AttemptRecoveryService {
     );
     if (!recovery) {
       this.persistenceDisabled = true;
-      this.setWarning(
+      this._warning.set(
         'Saved recovery data is incompatible with this attempt. It has been preserved and will not be applied.',
       );
       this._status.set('unavailable');
@@ -139,7 +138,7 @@ export class AttemptRecoveryService {
 
     if (!this.state.canSubmit()) {
       this.keepUnresolvedRecord(recovery);
-      this.setWarning(
+      this._warning.set(
         'Saved changes were not restored because this attempt no longer accepts submissions.',
       );
       this.startPersistence();
@@ -161,7 +160,7 @@ export class AttemptRecoveryService {
       }
       if (!this.isCurrent(generation, userId, attemptId)) return;
       if (!response || !this.state.reconcileSavedAttempt(attemptId, response)) {
-        this.setWarning('Could not verify your saved changes. Retry recovery to check again.');
+        this._warning.set('Could not verify your saved changes. Retry recovery to check again.');
         this._status.set('failed');
         return;
       }
@@ -175,14 +174,14 @@ export class AttemptRecoveryService {
       recovery.confirmedAnswers,
     );
     if (conflicts.length > 0) {
-      this.keepUnresolvedRecord(recovery, conflicts.length);
-      this.setWarning(
+      this.keepUnresolvedRecord(recovery, true);
+      this._warning.set(
         `${conflicts.length} saved change(s) conflict with newer server answers. The server answers remain active; choose whether to restore the saved local changes.`,
       );
     } else {
       this.unresolvedRecord = null;
       this._restoredChanges.set(true);
-      this._conflictCount.set(0);
+      this._hasConflicts.set(false);
       this._warning.set(null);
     }
 
@@ -217,7 +216,7 @@ export class AttemptRecoveryService {
       true,
     );
     this.unresolvedRecord = null;
-    this._conflictCount.set(0);
+    this._hasConflicts.set(false);
     this._warning.set(null);
     this._restoredChanges.set(true);
     this.schedulePersistence();
@@ -261,7 +260,7 @@ export class AttemptRecoveryService {
     this.lastPersistedFingerprint = 'unknown';
     this._status.set('idle');
     this._warning.set(null);
-    this._conflictCount.set(0);
+    this._hasConflicts.set(false);
     this._restoredChanges.set(false);
   }
 
@@ -291,9 +290,9 @@ export class AttemptRecoveryService {
     this._status.set(this.unresolvedRecord ? 'conflict' : 'saved');
   }
 
-  private keepUnresolvedRecord(record: AttemptRecoveryRecord, conflictCount = 0): void {
+  private keepUnresolvedRecord(record: AttemptRecoveryRecord, hasConflicts = false): void {
     this.unresolvedRecord = record;
-    this._conflictCount.set(conflictCount);
+    this._hasConflicts.set(hasConflicts);
   }
 
   private schedulePersistence(): void {
@@ -373,40 +372,26 @@ export class AttemptRecoveryService {
     userId: number,
     attemptId: number,
   ): AttemptRecoveryRecord | null {
-    const pendingAnswerChanges = { ...this.state.pendingAnswerChanges() };
-    const pendingReviewChanges = { ...this.state.pendingReviewChanges() };
+    const localAnswers = this.state.pendingAnswerChanges();
+    const localReviews = this.state.pendingReviewChanges();
+    const unresolved = this.unresolvedRecord;
+    const pendingAnswerChanges = { ...unresolved?.pendingAnswerChanges, ...localAnswers };
+    const pendingReviewChanges = { ...unresolved?.pendingReviewChanges, ...localReviews };
     const confirmedAnswers: Record<string, AttemptRecoveryRecord['confirmedAnswers'][string]> = {};
     const currentSaved = this.state.serverSavedAnswers();
 
-    if (this.unresolvedRecord) {
-      Object.assign(
-        pendingAnswerChanges,
-        this.unresolvedRecord.pendingAnswerChanges,
-      );
-      Object.assign(
-        pendingReviewChanges,
-        this.unresolvedRecord.pendingReviewChanges,
-      );
-      Object.assign(pendingAnswerChanges, this.state.pendingAnswerChanges());
-      Object.assign(pendingReviewChanges, this.state.pendingReviewChanges());
-      for (const [questionId, answer] of Object.entries(
-        this.unresolvedRecord.confirmedAnswers,
-      )) {
+    // Preserve the baseline for unresolved changes, and use the current server
+    // answers as the baseline whenever the student has made a new local change.
+    if (unresolved) {
+      for (const [questionId, answer] of Object.entries(unresolved.confirmedAnswers)) {
         confirmedAnswers[questionId] = this.toBaseline(answer);
       }
-      for (const questionId of Object.keys(this.state.pendingAnswerChanges())) {
-        confirmedAnswers[questionId] = this.toBaseline(currentSaved[questionId]);
-      }
-      for (const questionId of Object.keys(this.state.pendingReviewChanges())) {
-        confirmedAnswers[questionId] = this.toBaseline(currentSaved[questionId]);
-      }
     }
-
     for (const questionId of new Set([
       ...Object.keys(pendingAnswerChanges),
       ...Object.keys(pendingReviewChanges),
     ])) {
-      if (!(questionId in confirmedAnswers)) {
+      if (!(questionId in confirmedAnswers) || questionId in localAnswers || questionId in localReviews) {
         confirmedAnswers[questionId] = this.toBaseline(currentSaved[questionId]);
       }
     }
@@ -470,7 +455,7 @@ export class AttemptRecoveryService {
         ? error.message
         : 'Exam recovery storage could not be accessed.';
     this._status.set('failed');
-    this.setWarning(
+    this._warning.set(
       `Local recovery is unavailable: ${message} These changes may not survive a browser restart.`,
     );
     if (!this.warnedAboutFailure) {
@@ -481,7 +466,4 @@ export class AttemptRecoveryService {
     }
   }
 
-  private setWarning(message: string): void {
-    this._warning.set(message);
-  }
 }

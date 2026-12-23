@@ -11,6 +11,8 @@ import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
+import { queryParamsEqual } from '../../../core/routing/query-params';
+import { parsePositiveInteger } from '../../../core/models/api-validation';
 import { ActivatedRoute, ParamMap, Params, Router, RouterLink } from '@angular/router';
 import {
   debounceTime,
@@ -19,7 +21,7 @@ import {
   map,
 } from 'rxjs';
 
-import { ApiError } from '../../../core/models/api-error.model';
+import { getListErrorMessage } from '../../../core/models/api-error.model';
 import { TeacherExamsApiService } from './teacher-exams-api.service';
 import {
   TeacherExamListQuery,
@@ -54,43 +56,6 @@ const SORT_FIELDS: readonly TeacherExamSortField[] = [
 
 function isExamSortField(value: string): value is TeacherExamSortField {
   return SORT_FIELDS.some((field) => field === value);
-}
-
-function sameQuery(left: TeacherExamListQuery, right: TeacherExamListQuery): boolean {
-  return (
-    left.page === right.page &&
-    left.limit === right.limit &&
-    left.q === right.q &&
-    left.status === right.status &&
-    left.state === right.state &&
-    left.classId === right.classId &&
-    left.sort === right.sort &&
-    left.order === right.order
-  );
-}
-
-function queryParamsEqual(left: Params, right: Params): boolean {
-  const leftKeys = Object.keys(left).sort();
-  const rightKeys = Object.keys(right).sort();
-  return (
-    leftKeys.length === rightKeys.length &&
-    leftKeys.every((key, index) => {
-      const actual = left[key];
-      return (
-        key === rightKeys[index] &&
-        !Array.isArray(actual) &&
-        String(actual) === String(right[key])
-      );
-    })
-  );
-}
-
-function positiveInteger(value: string | null): number | null {
-  if (!value || !/^[1-9]\d*$/.test(value)) {
-    return null;
-  }
-  const parsed = Number(value);
-  return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
 @Component({
@@ -142,30 +107,22 @@ export class TeacherExamsPage {
     'actions',
   ];
 
-  private readonly _query = signal<TeacherExamListQuery>(DEFAULT_QUERY);
-  private readonly _exams = signal<readonly TeacherExamSummary[]>([]);
-  private readonly _meta = signal<TeacherExamListResponse['meta'] | null>(null);
-  private readonly _classes = signal<readonly ClassSummary[]>([]);
-  private readonly _isLoading = signal(false);
-  private readonly _isLoadingClasses = signal(false);
-  private readonly _errorMessage = signal<string | null>(null);
-  private readonly _classesError = signal<string | null>(null);
+  protected readonly query = signal<TeacherExamListQuery>(DEFAULT_QUERY);
+  protected readonly exams = signal<readonly TeacherExamSummary[]>([]);
+  protected readonly meta = signal<TeacherExamListResponse['meta'] | null>(null);
+  protected readonly classes = signal<readonly ClassSummary[]>([]);
+  protected readonly isLoading = signal(false);
+  protected readonly isLoadingClasses = signal(false);
+  protected readonly errorMessage = signal<string | null>(null);
+  protected readonly classesError = signal<string | null>(null);
 
-  protected readonly query = this._query.asReadonly();
-  protected readonly exams = this._exams.asReadonly();
-  protected readonly meta = this._meta.asReadonly();
-  protected readonly classes = this._classes.asReadonly();
-  protected readonly isLoading = this._isLoading.asReadonly();
-  protected readonly isLoadingClasses = this._isLoadingClasses.asReadonly();
-  protected readonly errorMessage = this._errorMessage.asReadonly();
-  protected readonly classesError = this._classesError.asReadonly();
-  protected readonly listQueryParams = computed(() => this.toQueryParams(this._query()));
+  protected readonly listQueryParams = computed(() => this.toQueryParams(this.query()));
 
   constructor() {
     this.route.queryParamMap
       .pipe(
         map((params) => this.readQuery(params)),
-        distinctUntilChanged(sameQuery),
+        distinctUntilChanged<TeacherExamListQuery>(queryParamsEqual),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((query) => {
@@ -180,25 +137,25 @@ export class TeacherExamsPage {
         distinctUntilChanged(),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe((q) => this.navigateWithQuery({ ...this._query(), q, page: 1 }, true));
+      .subscribe((q) => this.navigateWithQuery({ ...this.query(), q, page: 1 }, true));
 
     this.statusControl.valueChanges
       .pipe(distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
-      .subscribe((status) => this.navigateWithQuery({ ...this._query(), status, page: 1 }));
+      .subscribe((status) => this.navigateWithQuery({ ...this.query(), status, page: 1 }));
 
     this.stateControl.valueChanges
       .pipe(distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
-      .subscribe((state) => this.navigateWithQuery({ ...this._query(), state, page: 1 }));
+      .subscribe((state) => this.navigateWithQuery({ ...this.query(), state, page: 1 }));
 
     this.classControl.valueChanges
       .pipe(distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
-      .subscribe((classId) => this.navigateWithQuery({ ...this._query(), classId, page: 1 }));
+      .subscribe((classId) => this.navigateWithQuery({ ...this.query(), classId, page: 1 }));
 
     this.loadClasses();
   }
 
   protected retry(): void {
-    void this.loadExams(this._query());
+    void this.loadExams(this.query());
   }
 
   protected retryClasses(): void {
@@ -207,7 +164,7 @@ export class TeacherExamsPage {
 
   protected onPage(event: PageEvent): void {
     this.navigateWithQuery({
-      ...this._query(),
+      ...this.query(),
       page: event.pageIndex + 1,
       limit: event.pageSize,
     });
@@ -219,7 +176,7 @@ export class TeacherExamsPage {
     }
     const order: SortOrder = sort.direction === 'asc' ? 'asc' : 'desc';
     this.navigateWithQuery({
-      ...this._query(),
+      ...this.query(),
       sort: sort.active,
       order,
       page: 1,
@@ -239,14 +196,10 @@ export class TeacherExamsPage {
       : 'No classes';
   }
 
-  protected editQueryParams(): Params {
-    return this.toQueryParams(this._query());
-  }
-
   private async loadExams(query: TeacherExamListQuery): Promise<void> {
     const requestVersion = ++this.loadRequestVersion;
-    this._isLoading.set(true);
-    this._errorMessage.set(null);
+    this.isLoading.set(true);
+    this.errorMessage.set(null);
 
     try {
       const response = await firstValueFrom(
@@ -263,53 +216,42 @@ export class TeacherExamsPage {
         return;
       }
 
-      this._exams.set(response.data);
-      this._meta.set(response.meta);
+      this.exams.set(response.data);
+      this.meta.set(response.meta);
     } catch (error: unknown) {
       if (requestVersion !== this.loadRequestVersion) {
         return;
       }
-      this._errorMessage.set(this.getErrorMessage(error));
-      this._exams.set([]);
-      this._meta.set(null);
+      this.errorMessage.set(getListErrorMessage(error, 'Unable to load exams. Please retry.'));
+      this.exams.set([]);
+      this.meta.set(null);
     } finally {
       if (requestVersion === this.loadRequestVersion) {
-        this._isLoading.set(false);
+        this.isLoading.set(false);
       }
     }
   }
 
   private readQuery(params: ParamMap): TeacherExamListQuery {
-    const rawPage = positiveInteger(params.get('page'));
-    const rawLimit = positiveInteger(params.get('limit'));
+    const rawPage = parsePositiveInteger(params.get('page'));
+    const rawLimit = parsePositiveInteger(params.get('limit'));
     const rawStatus = params.get('status');
     const rawState = params.get('state');
     const rawOrder = params.get('order');
-    const query: TeacherExamListQuery = {
+    return {
       page: rawPage ?? DEFAULT_QUERY.page,
       limit: rawLimit && PAGE_SIZES.some((size) => size === rawLimit) ? rawLimit : DEFAULT_QUERY.limit,
       q: params.get('q')?.trim() ?? '',
       status: STATUSES.find((status) => status === rawStatus) ?? DEFAULT_QUERY.status,
       state: STATES.find((state) => state === rawState) ?? null,
-      classId: positiveInteger(params.get('classId')),
+      classId: parsePositiveInteger(params.get('classId')),
       sort: SORT_FIELDS.find((sort) => sort === params.get('sort')) ?? DEFAULT_QUERY.sort,
       order: rawOrder === 'asc' || rawOrder === 'desc' ? rawOrder : DEFAULT_QUERY.order,
     };
-
-    const canonicalParams = this.toQueryParams(query);
-    if (!queryParamsEqual(this.route.snapshot.queryParams, canonicalParams)) {
-      void this.router.navigate([], {
-        relativeTo: this.route,
-        queryParams: canonicalParams,
-        replaceUrl: true,
-      });
-    }
-
-    return query;
   }
 
   private acceptQuery(query: TeacherExamListQuery): void {
-    this._query.set(query);
+    this.query.set(query);
     this.searchControl.setValue(query.q, { emitEvent: false });
     this.statusControl.setValue(query.status, { emitEvent: false });
     this.stateControl.setValue(query.state, { emitEvent: false });
@@ -317,8 +259,8 @@ export class TeacherExamsPage {
 
     if (
       query.classId !== null &&
-      this._classes().length > 0 &&
-      !this._classes().some((examClass) => examClass.id === query.classId)
+      this.classes().length > 0 &&
+      !this.classes().some((examClass) => examClass.id === query.classId)
     ) {
       this.navigateWithQuery({ ...query, classId: null }, true);
     }
@@ -338,7 +280,7 @@ export class TeacherExamsPage {
 
   private toQueryParams(query: TeacherExamListQuery): Params {
     return {
-      ...(query.q ? { q: query.q } : {}),
+      ...(query.q ? { q: query.q } : {}), // only include q if it's non-empty
       ...(query.status !== DEFAULT_QUERY.status ? { status: query.status } : {}),
       ...(query.state ? { state: query.state } : {}),
       ...(query.classId !== null ? { classId: query.classId } : {}),
@@ -349,9 +291,11 @@ export class TeacherExamsPage {
     };
   }
 
+  // we have used promise instead of observable because we want to load classes only once when the component is initialized and
+  // not on every change detection cycle.
   private async loadClasses(): Promise<void> {
-    this._isLoadingClasses.set(true);
-    this._classesError.set(null);
+    this.isLoadingClasses.set(true);
+    this.classesError.set(null);
     try {
       const response = await firstValueFrom(
         this.api.getClasses().pipe(takeUntilDestroyed(this.destroyRef)),
@@ -361,25 +305,16 @@ export class TeacherExamsPage {
         return;
       }
 
-      this._classes.set(response.data);
-      const query = this._query();
+      this.classes.set(response.data);
+      const query = this.query();
       if (query.classId !== null && !response.data.some((examClass) => examClass.id === query.classId)) {
         this.navigateWithQuery({ ...query, classId: null }, true);
       }
     } catch (error: unknown) {
-      this._classesError.set(this.getErrorMessage(error));
+      this.classesError.set(getListErrorMessage(error, 'Unable to load exams. Please retry.'));
     } finally {
-      this._isLoadingClasses.set(false);
+      this.isLoadingClasses.set(false);
     }
   }
 
-  private getErrorMessage(error: unknown): string {
-    if (error instanceof ApiError && error.kind === 'network') {
-      return 'Unable to connect to the server. Check your connection and retry.';
-    }
-    if (error instanceof ApiError && error.status >= 500) {
-      return 'The server is temporarily unavailable. Retry in a moment.';
-    }
-    return error instanceof Error ? error.message : 'Unable to load exams. Please retry.';
-  }
 }

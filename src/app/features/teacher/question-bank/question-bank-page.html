@@ -87,13 +87,13 @@
   @if (actionMessage()) {
     <section class="inline-error action-feedback" role="status" aria-live="polite">
       <p>{{ actionMessage() }}</p>
-      @if (actionUncertain()) {
-        <button mat-stroked-button type="button" (click)="checkUncertainAction()" [disabled]="activeAction() !== null">
+      @if (actionState()?.status === 'uncertain') {
+        <button mat-stroked-button type="button" (click)="checkActionOutcome()">
           Check status
         </button>
       }
-      @if (retryableAction()) {
-        <button mat-stroked-button type="button" (click)="retryUncertainAction()" [disabled]="activeAction() !== null">
+      @if (actionState()?.status === 'retry') {
+        <button mat-stroked-button type="button" (click)="retryAction()">
           Retry confirmed action
         </button>
       }
@@ -118,6 +118,7 @@
     <div class="table-scroll" [attr.aria-busy]="isLoading()">
       <table
         mat-table
+        class="teacher-table"
         matSort
         [dataSource]="questions()"
         [matSortActive]="query().sort"
@@ -177,54 +178,55 @@
         </ng-container>
 
         <ng-container matColumnDef="actions">
-          <th mat-header-cell *matHeaderCellDef><span class="visually-hidden">Actions</span></th>
+          <th mat-header-cell *matHeaderCellDef>Actions</th>
           <td mat-cell *matCellDef="let question">
-            <a
-              mat-button
-              [routerLink]="['/teacher/question-bank', question.id, 'edit']"
-              [queryParams]="editQueryParams()"
-              [attr.aria-label]="'Edit question: ' + question.text"
-            >
-              Edit
-            </a>
-            @if (question.status === 'active') {
+            <div class="table-actions">
+              <a
+                mat-stroked-button
+                [routerLink]="['/teacher/question-bank', question.id, 'edit']"
+                [queryParams]="listQueryParams()"
+                [attr.aria-label]="'Edit question: ' + question.text"
+              >
+                Edit
+              </a>
+              @if (question.status === 'active') {
+                <button
+                  mat-stroked-button
+                  class="danger-action"
+                  type="button"
+                  (click)="confirmQuestionAction('archive', question)"
+                  [disabled]="actionBlocked()"
+                >
+                  Archive
+                </button>
+              } @else {
+                <button
+                  mat-stroked-button
+                  type="button"
+                  (click)="confirmQuestionAction('unarchive', question)"
+                  [disabled]="actionBlocked()"
+                >
+                  Restore
+                </button>
+              }
               <button
-                mat-button
+                mat-stroked-button
                 class="danger-action"
                 type="button"
-                (click)="confirmQuestionAction('archive', question)"
-                [disabled]="activeAction() !== null || actionUncertain() !== null"
+                (click)="confirmQuestionAction('delete', question)"
+                [disabled]="
+                  question.usage.publishedExams > 0 ||
+                  actionBlocked()
+                "
+                [attr.title]="
+                  question.usage.publishedExams > 0
+                    ? 'Questions used in published exams cannot be deleted; archive instead.'
+                    : 'Delete question'
+                "
               >
-                Archive
+                Delete
               </button>
-            } @else {
-              <button
-                mat-button
-                type="button"
-                (click)="confirmQuestionAction('unarchive', question)"
-                [disabled]="activeAction() !== null || actionUncertain() !== null"
-              >
-                Restore
-              </button>
-            }
-            <button
-              mat-button
-              class="danger-action"
-              type="button"
-              (click)="confirmQuestionAction('delete', question)"
-              [disabled]="
-                question.usage.publishedExams > 0 ||
-                activeAction() !== null ||
-                actionUncertain() !== null
-              "
-              [attr.title]="
-                question.usage.publishedExams > 0
-                  ? 'Questions used in published exams cannot be deleted; archive instead.'
-                  : 'Delete question'
-              "
-            >
-              Delete
-            </button>
+            </div>
             @if (activeAction()?.question.id === question.id) {
               <span class="row-action-status" role="status">
                 {{ actionProgressLabel(activeAction()!.action) }}…

@@ -2,7 +2,7 @@
   <header class="page-header">
     <div>
       <p class="eyebrow">Teacher workspace</p>
-      <h1>{{ isEditing() ? 'Edit question' : 'Create question' }}</h1>
+      <h1>{{ isEditing ? 'Edit question' : 'Create question' }}</h1>
       <p class="page-description">Define the question and its answer format.</p>
     </div>
     <a mat-button routerLink="/teacher/question-bank" [queryParams]="listQueryParams">Back to question bank</a>
@@ -19,7 +19,7 @@
   @if (errorMessage()) {
     <section class="inline-error" role="alert">
       <p>{{ errorMessage() }}</p>
-      @if (isEditing() && !question() && !isLoading()) {
+      @if (isEditing && !question() && !isLoading()) {
         <button mat-stroked-button type="button" (click)="retryQuestionLoad()">Retry loading</button>
       }
       @if (subjects().length === 0 && !subjectsLoading()) {
@@ -52,7 +52,7 @@
     <p class="field-error" role="alert">{{ domainError() }}</p>
   }
 
-  @if (isEditing() && !question() && !isLoading()) {
+  @if (isEditing && !question() && !isLoading()) {
     <p class="empty-state">Question details are unavailable. Reload the question or return to the bank.</p>
   } @else if (!isLoading()) {
     <form [formGroup]="form" (ngSubmit)="save()" novalidate>
@@ -73,7 +73,7 @@
 
           <mat-form-field appearance="outline">
             <mat-label>Topic</mat-label>
-            <mat-select formControlName="topic" [disabled]="topics().length === 0">
+            <mat-select formControlName="topic" [disabled]="saveBlocked() || topics().length === 0">
               @for (topic of topics(); track topic) {
                 <mat-option [value]="topic">{{ topic }}</mat-option>
               }
@@ -131,7 +131,7 @@
                 {{ form.controls.type.value === 'single' ? 'Select exactly one correct option.' : 'Select one or more correct options.' }}
               </p>
             </div>
-            <button mat-stroked-button class="add-action" type="button" (click)="addOption()" [disabled]="options.length >= 6">
+            <button mat-stroked-button class="add-action" type="button" (click)="addOption()" [disabled]="saveBlocked() || options.length >= 6">
               <span class="add-label">Add option</span>
             </button>
           </div>
@@ -153,7 +153,7 @@
                 class="danger-action"
                 type="button"
                 (click)="removeOption(index)"
-                [disabled]="options.length <= 2"
+                [disabled]="saveBlocked() || options.length <= 2"
                 [attr.aria-label]="'Remove option ' + (index + 1)"
               >
                 Remove
@@ -203,7 +203,7 @@
               class="add-action"
               type="button"
               (click)="addAcceptedAnswer()"
-              [disabled]="acceptedAnswers.length >= 10"
+              [disabled]="saveBlocked() || acceptedAnswers.length >= 10"
             >
               <span class="add-label">Add answer</span>
             </button>
@@ -221,7 +221,7 @@
                   class="danger-action"
                   type="button"
                   (click)="removeAcceptedAnswer(index)"
-                  [disabled]="acceptedAnswers.length <= 1"
+                  [disabled]="saveBlocked() || acceptedAnswers.length <= 1"
                   [attr.aria-label]="'Remove accepted answer ' + (index + 1)"
                 >
                   Remove
@@ -243,29 +243,15 @@
         </section>
       }
 
-      @if (serverConflict()) {
-        <section class="inline-error" role="alert">
-          <p>Another version is on the server. Your current edits remain visible until you choose to reload.</p>
-          <button mat-stroked-button type="button" (click)="reloadServerQuestion()" [disabled]="isReconciling()">
-            Reload server version
-          </button>
-        </section>
+      @if (saveStatus() === 'conflict') {
+        <button mat-stroked-button type="button" (click)="retryQuestionLoad()">
+          Reload server version
+        </button>
       }
 
-      @if (mutationUncertain()) {
-        <section class="inline-warning" role="alert">
-          <p>Do not submit this mutation again until its server outcome is checked.</p>
-          @if (isEditing()) {
-            <button mat-stroked-button type="button" (click)="checkMutationOutcome()" [disabled]="isReconciling()">
-              Check save outcome
-            </button>
-          }
-        </section>
-      }
-
-      @if (canRetryMutation()) {
-        <button mat-stroked-button type="button" (click)="save()" [disabled]="isSaving()">
-          Retry save
+      @if (saveStatus() === 'uncertain' && isEditing) {
+        <button mat-stroked-button type="button" (click)="checkSaveOutcome()">
+          Check save outcome
         </button>
       }
 
@@ -273,14 +259,18 @@
         <button mat-button class="danger-action" type="button" (click)="cancel()">Cancel</button>
         <button
           mat-flat-button
-          [class.add-action]="!isEditing()"
+          [class.add-action]="!isEditing"
           color="primary"
           type="submit"
-          [disabled]="isSaving() || isReconciling() || subjectsLoading() || !subjects().length"
+          [disabled]="saveBlocked() || subjectsLoading() || !subjects().length"
         >
-          @if (isSaving()) {
+          @if (saveStatus() === 'saving') {
             Saving…
-          } @else if (isEditing()) {
+          } @else if (saveStatus() === 'checking') {
+            Checking saved question…
+          } @else if (saveStatus() === 'retry') {
+            Retry save
+          } @else if (isEditing) {
             Save changes
           } @else {
             <span class="add-label">Create question</span>

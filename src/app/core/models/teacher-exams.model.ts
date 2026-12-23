@@ -8,7 +8,7 @@ import type { QuestionDifficulty, QuestionType, QuestionStatus } from './questio
 import type { ExamAvailabilityState } from './assigned-exams.model';
 import type { NegativeMarkingSettings } from './exam-attempt.model';
 
-export type TeacherExamStatus = 'draft' | 'published';
+type TeacherExamStatus = 'draft' | 'published';
 export type TeacherExamState = 'draft' | ExamAvailabilityState;
 export type TeacherExamStatusFilter = TeacherExamStatus | 'all';
 export type TeacherExamSortField = 'createdAt' | 'updatedAt' | 'opensAt' | 'closesAt' | 'title';
@@ -82,7 +82,7 @@ export interface TeacherExamDetail extends TeacherExamSummary {
   readonly questions: readonly TeacherExamQuestionItem[];
 }
 
-export interface ExamDraftMutation {
+export interface ExamDraftRequest {
   readonly title: string;
   readonly instructions: string;
   readonly durationMinutes: number | null;
@@ -97,13 +97,26 @@ export interface ExamDraftMutation {
   readonly settings: TeacherExamSettings;
 }
 
-export interface PublishedExamMutation {
+export interface PublishedExamRequest {
   readonly title: string;
   readonly instructions: string;
   readonly closesAt: string;
 }
 
-export type TeacherExamMutation = ExamDraftMutation | PublishedExamMutation;
+export type ExamSaveRequest = ExamDraftRequest | PublishedExamRequest;
+
+export type ExamSaveStatus =
+  | 'idle'
+  | 'confirming'
+  | 'saving'
+  | 'publishing'
+  | 'checking-save'
+  | 'checking-publish'
+  | 'retry-save'
+  | 'retry-publish'
+  | 'uncertain-save'
+  | 'uncertain-publish'
+  | 'conflict';
 
 export interface SelectionControls {
   readonly questionId: FormControl<number>;
@@ -145,6 +158,7 @@ function nullableNumber(value: unknown): value is number | null {
 }
 
 function parseExamSummary(value: unknown): TeacherExamSummary | null {
+  // value is unknown because we want to validate the structure of the object before asserting its type
   if (!isRecord(value)) {
     return null;
   }
@@ -328,6 +342,7 @@ export function parseTeacherExamDetail(value: unknown): TeacherExamDetail | null
 
 export function parseTeacherExamList(value: unknown): TeacherExamListResponse | null {
   if (!isRecord(value) || !Array.isArray(value['data'])) {
+    // The 'data' property must be an array
     return null;
   }
   const meta = parsePageMeta(value['meta']);

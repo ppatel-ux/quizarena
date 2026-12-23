@@ -1,5 +1,6 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { Subject } from 'rxjs';
+import { parseAttemptAnswer } from '../../../core/models/question.models';
 
 import type {
   AttemptAnswer,
@@ -117,7 +118,6 @@ export class AttemptStateService {
   private readonly lifecycleEventsSubject = new Subject<AttemptLifecycleEvent>();
 
   private readonly _attemptId = signal<number | null>(null);
-  private readonly _examId = signal<number | null>(null);
   private readonly _exam = signal<AttemptExamSummary | null>(null);
   private readonly _questions = signal<readonly AttemptQuestion[]>([]);
   private readonly _currentQuestionIndex = signal(0);
@@ -126,35 +126,24 @@ export class AttemptStateService {
   private readonly _status = signal<AttemptLifecycleStatus>('idle');
   private readonly _startedAt = signal<string | null>(null);
   private readonly _expiresAt = signal<string | null>(null);
-  private readonly _submittedAt = signal<string | null>(null);
-  private readonly _serverTime = signal<string | null>(null);
   private readonly _remainingSeconds = signal<number | null>(null);
-  private readonly _lastSavedAt = signal<string | null>(null);
   private readonly _isInitializing = signal(false);
   private readonly _isSubmissionPending = signal(false);
   private readonly _initializationError = signal<string | null>(null);
   private readonly _hasExpired = signal(false);
-  private readonly _hasConfirmedSubmission = signal(false);
 
   readonly attemptId = this._attemptId.asReadonly();
-  readonly examId = this._examId.asReadonly();
   readonly exam = this._exam.asReadonly();
   readonly questions = this._questions.asReadonly();
-  readonly currentQuestionIndex = this._currentQuestionIndex.asReadonly();
   readonly localAnswers = this._localAnswers.asReadonly();
   readonly serverSavedAnswers = this._serverSavedAnswers.asReadonly();
   readonly status = this._status.asReadonly();
   readonly startedAt = this._startedAt.asReadonly();
   readonly expiresAt = this._expiresAt.asReadonly();
-  readonly submittedAt = this._submittedAt.asReadonly();
-  readonly serverTime = this._serverTime.asReadonly();
   readonly remainingSeconds = this._remainingSeconds.asReadonly();
-  readonly lastSavedAt = this._lastSavedAt.asReadonly();
   readonly isInitializing = this._isInitializing.asReadonly();
-  readonly isSubmissionPending = this._isSubmissionPending.asReadonly();
   readonly initializationError = this._initializationError.asReadonly();
   readonly hasExpired = this._hasExpired.asReadonly();
-  readonly hasConfirmedSubmission = this._hasConfirmedSubmission.asReadonly();
   readonly lifecycleEvents$ = this.lifecycleEventsSubject.asObservable();
   private readonly recoveryChangesSubject = new Subject<number>();
   readonly recoveryChanges$ = this.recoveryChangesSubject.asObservable();
@@ -207,27 +196,17 @@ export class AttemptStateService {
   readonly pendingAnswerChanges = computed(() => {
     const localAnswers = this._localAnswers();
     const savedAnswers = this._serverSavedAnswers();
-    const questionIds = new Set([...Object.keys(localAnswers), ...Object.keys(savedAnswers)]);
-    const questionsById = new Map(
-      this._questions().map((question) => [String(question.id), question] as const),
-    );
     const changes: Record<string, AttemptAnswerUpdate | null> = {};
 
-    for (const questionId of questionIds) {
-      const localAnswer = localAnswers[questionId];
-      const savedAnswer = savedAnswers[questionId];
-      const question = questionsById.get(questionId);
-      if (!question) {
-        continue;
-      }
-
-      if (!hasAnswerPayload(localAnswer) && hasAnswerPayload(savedAnswer)) {
-        changes[questionId] = null;
-      } else if (!sameAnswer(localAnswer, savedAnswer)) {
-        changes[questionId] = localAnswer ? toAnswerUpdate(question, localAnswer) : null;
+    for (const question of this._questions()) {
+      const local = localAnswers[question.id];
+      const saved = savedAnswers[question.id];
+      if (!hasAnswerPayload(local) && hasAnswerPayload(saved)) {
+        changes[question.id] = null;
+      } else if (!sameAnswer(local, saved)) {
+        changes[question.id] = local ? toAnswerUpdate(question, local) : null;
       }
     }
-
     return changes;
   });
   readonly pendingReviewChanges = computed(() => {
@@ -250,20 +229,13 @@ export class AttemptStateService {
     () => Object.keys(this.pendingAnswerChanges()).length > 0,
   );
   readonly answersForSubmission = computed(() => {
-    const answers: Record<string, AttemptAnswerUpdate | null> = {
-      ...this.pendingAnswerChanges(),
-    };
-    const questionsById = new Map(
-      this._questions().map((question) => [String(question.id), question] as const),
-    );
-
-    for (const [questionId, answer] of Object.entries(this._localAnswers())) {
-      const question = questionsById.get(questionId);
-      if (question) {
-        answers[questionId] = toAnswerUpdate(question, answer);
-      }
+    // Include every local answer and any removal of a previously saved answer.
+    const answers = { ...this.pendingAnswerChanges() };
+    const localAnswers = this._localAnswers();
+    for (const question of this._questions()) {
+      const answer = localAnswers[question.id];
+      if (answer) answers[question.id] = toAnswerUpdate(question, answer);
     }
-
     return answers;
   });
   readonly canGoToPreviousQuestion = computed(() => this._currentQuestionIndex() > 0);
@@ -283,7 +255,6 @@ export class AttemptStateService {
         : {};
 
     this._attemptId.set(response.id);
-    this._examId.set(response.examId);
     this._exam.set(response.exam);
     this._questions.set(
       response.status === 'in-progress' ? response.questions : [],
@@ -292,14 +263,10 @@ export class AttemptStateService {
     this._serverSavedAnswers.set(savedAnswers);
     this._localAnswers.set(cloneAnswers(savedAnswers));
     this._status.set(response.status);
-    this._hasConfirmedSubmission.set(response.status === 'submitted');
     this._isSubmissionPending.set(false);
     this._startedAt.set(response.startedAt);
     this._expiresAt.set(response.expiresAt);
-    this._submittedAt.set(response.submittedAt);
-    this._serverTime.set(response.serverTime);
     this._remainingSeconds.set(response.remainingSeconds);
-    this._lastSavedAt.set(response.lastSavedAt);
     this._hasExpired.set(
       response.status !== 'in-progress' || response.remainingSeconds <= 0,
     );
@@ -331,39 +298,15 @@ export class AttemptStateService {
       return conflictingIds;
     }
 
-    const questionsById = new Map(
-      this._questions().map((question) => [String(question.id), question] as const),
-    );
     const restoredAnswers = cloneAnswers(this._localAnswers());
     const serverAnswers = this._serverSavedAnswers();
 
-    for (const questionId of questionIds) {
-      const question = questionsById.get(questionId);
-      if (!question) {
-        continue;
-      }
+    for (const question of this._questions()) {
+      const questionId = String(question.id);
+      if (!questionIds.has(questionId)) continue;
 
-      const local: {
-        optionIds?: readonly string[];
-        value?: boolean | null;
-        text?: string;
-        markedForReview?: boolean;
-      } = {};
-      const currentServerAnswer = serverAnswers[questionId];
-      if (currentServerAnswer) {
-        if (currentServerAnswer.optionIds !== undefined) {
-          local.optionIds = [...currentServerAnswer.optionIds];
-        }
-        if (currentServerAnswer.value !== undefined) {
-          local.value = currentServerAnswer.value;
-        }
-        if (currentServerAnswer.text !== undefined) {
-          local.text = currentServerAnswer.text;
-        }
-        if (currentServerAnswer.markedForReview !== undefined) {
-          local.markedForReview = currentServerAnswer.markedForReview;
-        }
-      }
+      const local = { ...cloneAnswer(serverAnswers[questionId] ?? {}) };
+      delete local.savedAt;
 
       const change = pendingChanges[questionId];
       if (change === null) {
@@ -388,9 +331,7 @@ export class AttemptStateService {
         local.markedForReview = reviewChange;
       }
 
-      const hasPayload =
-        local.optionIds !== undefined || local.value !== undefined || local.text !== undefined;
-      if (!hasPayload && local.markedForReview === undefined) {
+      if (!hasAnswerPayload(local) && local.markedForReview === undefined) {
         delete restoredAnswers[questionId];
       } else {
         restoredAnswers[questionId] = local;
@@ -445,21 +386,17 @@ export class AttemptStateService {
       return this.confirmSubmittedResponse(response);
     }
 
-    if (response.examId !== this._examId()) {
+    if (response.examId !== this._exam()?.id) {
       return false;
     }
 
-    if (this._status() !== 'in-progress') {
-      if (this._hasConfirmedSubmission()) {
-        return false;
-      }
+    if (this._status() === 'submitted') return false;
+    if (this._status() === 'idle') {
       this._status.set('in-progress');
       this._hasExpired.set(false);
     }
 
     this._serverSavedAnswers.set(cloneAnswers(response.answers));
-    this._lastSavedAt.set(response.lastSavedAt);
-    this._serverTime.set(response.serverTime);
     if (response.remainingSeconds <= 0) {
       this.expireAttempt();
     }
@@ -468,43 +405,25 @@ export class AttemptStateService {
   }
 
   confirmSubmittedResponse(response: FinishedAttemptResponse): boolean {
-    if (response.id !== this._attemptId() || response.examId !== this._examId()) {
-      return false;
-    }
-
-    const wasServerConfirmed = this._hasConfirmedSubmission();
-    this._status.set(response.status);
-    this._hasConfirmedSubmission.set(true);
-    this._isSubmissionPending.set(false);
-    this._submittedAt.set(response.submittedAt);
-    this._serverTime.set(response.serverTime);
-    this._lastSavedAt.set(response.lastSavedAt);
-    this._remainingSeconds.set(0);
-    this._hasExpired.set(true);
-    if (!wasServerConfirmed) {
-      this.lifecycleEventsSubject.next('submitted');
-    }
+    if (response.id !== this._attemptId() || response.examId !== this._exam()?.id) return false;
+    this.markSubmitted();
     return true;
   }
 
-  confirmSubmission(
-    attemptId: number,
-    submittedAt: string,
-  ): boolean {
-    if (attemptId !== this._attemptId()) {
-      return false;
-    }
-
-    // The manual submit request included all pending changes.
+  confirmSubmission(attemptId: number): boolean {
+    if (attemptId !== this._attemptId()) return false;
     this._serverSavedAnswers.set(cloneAnswers(this._localAnswers()));
+    this.markSubmitted();
+    return true;
+  }
+
+  private markSubmitted(): void {
+    const wasSubmitted = this._status() === 'submitted';
     this._status.set('submitted');
-    this._hasConfirmedSubmission.set(true);
     this._isSubmissionPending.set(false);
-    this._submittedAt.set(submittedAt);
     this._remainingSeconds.set(0);
     this._hasExpired.set(true);
-    this.lifecycleEventsSubject.next('submitted');
-    return true;
+    if (!wasSubmitted) this.lifecycleEventsSubject.next('submitted');
   }
 
   failInitialization(message: string): void {
@@ -515,7 +434,7 @@ export class AttemptStateService {
 
   updateLocalAnswer(questionId: number, answer: AttemptAnswerValue): boolean {
     const question = this.getEditableQuestion(questionId);
-    if (!question || !this.isAnswerValidForQuestion(question, answer)) {
+    if (!question || parseAttemptAnswer(answer, question) === null) {
       return false;
     }
 
@@ -594,7 +513,6 @@ export class AttemptStateService {
 
   private clearAttemptState(): void {
     this._attemptId.set(null);
-    this._examId.set(null);
     this._exam.set(null);
     this._questions.set([]);
     this._currentQuestionIndex.set(0);
@@ -604,12 +522,8 @@ export class AttemptStateService {
     this._isSubmissionPending.set(false);
     this._startedAt.set(null);
     this._expiresAt.set(null);
-    this._submittedAt.set(null);
-    this._serverTime.set(null);
     this._remainingSeconds.set(null);
-    this._lastSavedAt.set(null);
     this._hasExpired.set(false);
-    this._hasConfirmedSubmission.set(false);
     this.notifyRecoveryStateChanged();
   }
 
@@ -642,29 +556,5 @@ export class AttemptStateService {
     }
 
     return this._questions().find((question) => question.id === questionId) ?? null;
-  }
-
-  private isAnswerValidForQuestion(
-    question: AttemptQuestion,
-    answer: AttemptAnswerValue,
-  ): boolean {
-    if ('optionIds' in answer) {
-      if (question.type !== 'single' && question.type !== 'multiple') {
-        return false;
-      }
-
-      const options = question.options;
-      return (
-        answer.optionIds.every((optionId) => options.some((option) => option.id === optionId)) &&
-        new Set(answer.optionIds).size === answer.optionIds.length &&
-        (question.type !== 'single' || answer.optionIds.length <= 1)
-      );
-    }
-
-    if ('value' in answer) {
-      return question.type === 'truefalse';
-    }
-
-    return question.type === 'text' && answer.text.length <= 500;
   }
 }

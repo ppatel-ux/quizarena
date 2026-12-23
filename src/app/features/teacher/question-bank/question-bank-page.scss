@@ -4,6 +4,7 @@
 
 .question-bank {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--qa-space-lg);
   max-width: 1440px;
   margin: 0 auto;
@@ -38,7 +39,7 @@
 
 .filters {
   display: grid;
-  grid-template-columns: repeat(6, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: var(--qa-space-sm);
   align-items: start;
 }
@@ -48,6 +49,7 @@
 }
 
 .table-scroll {
+  min-width: 0;
   max-width: 100%;
   overflow: auto;
   border: 1px solid var(--qa-color-border);
@@ -55,28 +57,44 @@
   background: var(--qa-color-surface);
 }
 
-table {
-  width: 100%;
-  min-width: 980px;
-  background: transparent;
-  color: var(--qa-color-text);
+table.teacher-table {
+  min-width: 1400px;
 }
 
-th {
-  color: var(--qa-color-text-secondary);
-  background: var(--qa-color-surface-raised);
-  white-space: nowrap;
+.mat-column-subject {
+  width: 125px;
 }
 
-td {
-  border-bottom-color: var(--qa-color-border);
+.mat-column-topic {
+  width: 140px;
+}
+
+.mat-column-difficulty,
+.mat-column-status {
+  width: 100px;
+}
+
+.mat-column-type {
+  width: 125px;
+}
+
+.mat-column-marks {
+  width: 78px;
+}
+
+.mat-column-createdAt,
+.mat-column-updatedAt {
+  width: 118px;
+}
+
+.mat-column-actions {
+  width: 224px;
 }
 
 .question-text {
   display: block;
-  max-width: 360px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .status {
@@ -116,6 +134,8 @@ td {
 }
 
 .row-action-status {
+  display: block;
+  margin-top: 4px;
   color: var(--qa-color-text-secondary);
   font-size: 0.8rem;
   white-space: nowrap;
@@ -138,16 +158,6 @@ td {
 .loading-message {
   margin: 0;
   color: var(--qa-color-text-secondary);
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  clip-path: inset(50%);
 }
 
 @media (max-width: 1200px) {

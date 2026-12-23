@@ -16,6 +16,7 @@ import { AnswerReviewDialog } from '../../../core/dialogs/answer-review-dialog/a
 import { ExamAttemptsPage, ExamStats, StudentAttempt } from '../../../core/models/exam-results.model';
 import { TeacherExamSummary } from '../../../core/models/teacher-exams.model';
 import { TeacherExamsApiService } from './teacher-exams-api.service';
+import { parsePositiveInteger } from '../../../core/models/api-validation';
 
 @Component({
   selector: 'app-exam-results-page',
@@ -119,13 +120,13 @@ export class ExamResultsPage {
     this.attempts.set(null);
     this.filters.reset({}, { emitEvent: false });
     this.error.set('');
-    const id = this.route.snapshot.paramMap.get('examId') ?? '';
-    if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) {
+    const examId = parsePositiveInteger(this.route.snapshot.paramMap.get('examId'));
+    if (examId === null) {
       this.error.set('Invalid exam link.');
       return EMPTY;
     }
     return this.api
-      .getExam(Number(id))
+      .getExam(examId)
       .pipe(
         catchError((error: Error) => {
           this.error.set(error.message || 'Could not load this exam.');

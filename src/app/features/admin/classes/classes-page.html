@@ -73,13 +73,11 @@
                 }
               </mat-select>
             </mat-form-field>
-            <button
-              mat-stroked-button
-              [disabled]="teacherIds.pristine"
-              (click)="assignTeachers(group)"
-            >
-              Save teachers
-            </button>
+            @if (teachersChanged(group)) {
+              <button mat-flat-button class="action-button success-action" type="button" (click)="assignTeachers(group)">
+                Save teachers
+              </button>
+            }
           </div>
           @if (!teacherOptions().length) {
             <p>No active teacher accounts are available.</p>
@@ -114,7 +112,7 @@
                   }
                 </mat-select>
               </mat-form-field>
-              <button mat-flat-button class="add-action" [disabled]="!student.value" (click)="addStudent(group)">
+              <button mat-flat-button class="add-action success-action" [disabled]="!student.value" (click)="addStudent(group)">
                 <span class="add-label">Add student</span>
               </button>
             </div>

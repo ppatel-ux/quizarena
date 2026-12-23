@@ -1,98 +1,49 @@
 import { inject } from '@angular/core';
-import {
-  CanActivateChildFn,
-  CanMatchFn,
-  Data,
-  Router
-} from '@angular/router';
+import { CanActivateChildFn, CanMatchFn, Data, Router } from '@angular/router';
 
 import { AuthService } from '../auth/auth.service';
 import { UserRole } from '../models/auth.models';
 import { getNavigationTarget } from '../routing/return-url';
 
-// 	Prevent unauthorized route activation based on user role
 export const roleGuard: CanMatchFn = async (route, segments) => {
   const auth = inject(AuthService);
   const router = inject(Router);
-
   await auth.initialize();
 
-  const state = auth.state();
-
-  if (state.status !== 'authenticated') {
-    return router.createUrlTree(['/login'], {
-      queryParams: {
-        returnUrl: getNavigationTarget(router, segments)
-      }
-    });
-  }
-
-  const allowedRoles = getAllowedRoles(route.data);
-
-  if (!allowedRoles?.includes(state.user.role)) {
-    return router.createUrlTree(['/no-access']);
-  }
-
-  return true;
+  return checkRole(router, auth.role(), getAllowedRoles(route.data), getNavigationTarget(router, segments));
 };
 
-// 	Prevent unauthorized child route activation based on user role
-export const roleActivationGuard: CanActivateChildFn = async (
-  child,
-  state
-) => {
+export const roleActivationGuard: CanActivateChildFn = async (child, state) => {
   const auth = inject(AuthService);
   const router = inject(Router);
-
   await auth.initialize();
 
-  const authState = auth.state();
-
-  if (authState.status !== 'authenticated') {
-    return router.createUrlTree(['/login'], {
-      queryParams: {
-        returnUrl: state.url
-      }
-    });
-  }
-
+  // Child routes inherit the nearest valid role configuration.
   let allowedRoles: UserRole[] | null = null;
-// iterate through the route tree to find the first route with defined roles
   for (const route of child.pathFromRoot) {
     allowedRoles = getAllowedRoles(route.data) ?? allowedRoles;
   }
 
-  if (!allowedRoles?.includes(authState.user.role)) {
-    return router.createUrlTree(['/no-access']);
-  }
-
-  return true;
+  return checkRole(router, auth.role(), allowedRoles, state.url);
 };
 
+function checkRole(
+  router: Router,
+  role: UserRole | null,
+  allowedRoles: UserRole[] | null,
+  returnUrl: string,
+) {
+  if (role === null) {
+    return router.createUrlTree(['/login'], { queryParams: { returnUrl } });
+  }
+  return allowedRoles?.includes(role) ? true : router.createUrlTree(['/no-access']);
+}
+
 function getAllowedRoles(data: Data | undefined): UserRole[] | null {
-  const configuredRoles: unknown = data?.['roles'];
-
-  if (!Array.isArray(configuredRoles)) {
-    return null;
-  }
-
-  const roles: UserRole[] = [];
-
-  for (const role of configuredRoles) {
-    if (!isUserRole(role)) {
-      return null;
-    }
-
-    roles.push(role);
-  }
-
-  return roles.length > 0 ? roles : null;
+  const roles: unknown = data?.['roles'];
+  return Array.isArray(roles) && roles.length > 0 && roles.every(isUserRole) ? roles : null;
 }
 
 function isUserRole(value: unknown): value is UserRole {
-  return (
-    value === UserRole.Admin ||
-    value === UserRole.Teacher ||
-    value === UserRole.Student
-  );
+  return value === UserRole.Admin || value === UserRole.Teacher || value === UserRole.Student;
 }

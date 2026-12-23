@@ -3,7 +3,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import {
   catchError,
-  defaultIfEmpty,
   firstValueFrom,
   from,
   of,
@@ -63,7 +62,6 @@ export class AttemptSubmissionService {
 
   private activeAttemptId: number | null = null;
   private generation = 0;
-  private requestInFlight = false;
   private completedAttemptId: number | null = null;
   private confirmationRef: MatDialogRef<
     AttemptSubmitDialog,
@@ -99,7 +97,6 @@ export class AttemptSubmissionService {
     this.confirmationRef = null;
     this.activeAttemptId = null;
     this.completedAttemptId = null;
-    this.requestInFlight = false;
     this._status.set('idle');
     this._message.set(null);
     this._navigationError.set(null);
@@ -136,10 +133,8 @@ export class AttemptSubmissionService {
     });
     this.confirmationRef = reference;
     const result = await firstValueFrom(
-      reference.afterClosed().pipe(
-        defaultIfEmpty('cancel'),
-        takeUntilDestroyed(this.destroyRef),
-      ),
+      reference.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)),
+      { defaultValue: 'cancel' },
     );
     this.confirmationRef = null;
     if (generation !== this.generation || this.activeAttemptId !== attemptId) {
@@ -181,12 +176,10 @@ export class AttemptSubmissionService {
   }
 
   private async sendSubmission(attemptId: number, generation: number): Promise<void> {
-    if (!this.isCurrent(generation, attemptId) || this.requestInFlight) {
+    if (!this.isCurrent(generation, attemptId)) {
       return;
     }
 
-    this.requestInFlight = true;
-    this._status.set('submitting');
     try {
       const rawResponse = await firstValueFrom(
         this.api.submitAttempt(attemptId, {
@@ -199,24 +192,22 @@ export class AttemptSubmissionService {
       if (!this.isCurrent(generation, attemptId)) {
         return;
       }
-      this.requestInFlight = false;
       const response = parseAttemptSubmissionResponse(rawResponse);
       if (!response || response.id !== attemptId) {
         await this.checkSubmission(attemptId, generation);
         return;
       }
       if (
-        !this.state.confirmSubmission(attemptId, response.submittedAt)
+        !this.state.confirmSubmission(attemptId)
       ) {
         this.fail('The submission response belongs to a different attempt.');
         return;
       }
-      this.finishSubmission(attemptId);
+      void this.finishSubmission(attemptId);
     } catch (error: unknown) {
       if (!this.isCurrent(generation, attemptId)) {
         return;
       }
-      this.requestInFlight = false;
       if (isAuthenticationOrForbiddenError(error)) {
         this.fail(
           'Your session is no longer valid. Submission could not be confirmed; recovery data is being preserved.',
@@ -252,15 +243,14 @@ export class AttemptSubmissionService {
     if (
       attemptId === null ||
       this.state.status() !== 'submitted' ||
-      !this.state.hasConfirmedSubmission() ||
       this.completedAttemptId === attemptId
     ) {
       return;
     }
-    this.finishSubmission(attemptId);
+    void this.finishSubmission(attemptId);
   }
 
-  private finishSubmission(attemptId: number): void {
+  private async finishSubmission(attemptId: number): Promise<void> {
     if (this.completedAttemptId === attemptId) {
       return;
     }
@@ -277,54 +267,32 @@ export class AttemptSubmissionService {
         ? Promise.resolve(false)
         : this.recovery.cleanupAfterConfirmedSubmission(userId, attemptId);
     const finishGeneration = this.generation;
-    void firstValueFrom(
-      from(cleanup).pipe(
-        timeout({ first: 3000 }),
-        catchError(() => of(false)),
-      ),
-    )
-      .then((cleaned) => {
-        if (!this.isCurrent(finishGeneration, attemptId)) {
-          return;
-        }
-        if (!cleaned) {
-          this.notifications.warning(
-            this.recovery.hasUnconfirmedRecovery()
-              ? 'Submission is confirmed, but unconfirmed answers remain in local recovery and were not deleted.'
-              : 'Submission is confirmed, but local recovery cleanup could not be completed.',
-          );
-        }
-        this.navigateToResultPage(attemptId);
-      })
-      .catch(() => {
-        if (!this.isCurrent(finishGeneration, attemptId)) {
-          return;
-        }
-        this.notifications.warning(
-          'Submission is confirmed, but local recovery cleanup could not be completed.',
-        );
-        this.navigateToResultPage(attemptId);
-      });
+    const cleaned = await firstValueFrom(from(cleanup).pipe(
+      timeout({ first: 3000 }),
+      catchError(() => of(false)),
+      takeUntilDestroyed(this.destroyRef),
+    ), { defaultValue: false });
+    if (!this.isCurrent(finishGeneration, attemptId)) return;
+
+    if (!cleaned) {
+      this.notifications.warning(
+        this.recovery.hasUnconfirmedRecovery()
+          ? 'Submission is confirmed, but unconfirmed answers remain in local recovery and were not deleted.'
+          : 'Submission is confirmed, but local recovery cleanup could not be completed.',
+      );
+    }
+    void this.navigateToResultPage(attemptId);
   }
 
 
-  private navigateToResultPage(attemptId: number): void {
-    void this.router
-      .navigate(['/student', 'results', attemptId], { replaceUrl: true })
-      .then((navigated) => {
-        if (!navigated) {
-          this._navigationError.set(
-            'Submission is confirmed, but the result page could not be opened.',
-          );
-        } else {
-          this._navigationError.set(null);
-        }
-      })
-      .catch(() => {
-        this._navigationError.set(
-          'Submission is confirmed, but the result page could not be opened.',
-        );
-      });
+  private async navigateToResultPage(attemptId: number): Promise<void> {
+    const message = 'Submission is confirmed, but the result page could not be opened.';
+    try {
+      const navigated = await this.router.navigate(['/student', 'results', attemptId], { replaceUrl: true });
+      this._navigationError.set(navigated ? null : message);
+    } catch {
+      this._navigationError.set(message);
+    }
   }
 
   private fail(message: string): void {

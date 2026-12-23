@@ -25,8 +25,7 @@
 .question-header p,
 .question-text,
 .question-instructions,
-.read-only-note,
-.unsupported-question {
+.read-only-note {
   margin: 0;
 }
 
@@ -61,10 +60,6 @@
 
 .question-actions button {
   min-height: 44px;
-}
-
-.unsupported-question {
-  color: var(--qa-color-text-secondary);
 }
 
 :where(button):focus-visible {

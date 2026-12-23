@@ -112,6 +112,12 @@ export class ClassesPage {
     return hasActiveAssignedTeacher(group.teacherIds, this.teachers());
   }
 
+  teachersChanged(group: ClassDetail): boolean {
+    const selectedIds = this.teacherIds.value;
+    return selectedIds.length !== group.teacherIds.length ||
+      selectedIds.some((id) => !group.teacherIds.includes(id));
+  }
+
   async create(form: FormGroupDirective) {
     this.name.setValue(this.name.value.trim());
     this.name.markAsTouched();
@@ -146,6 +152,7 @@ export class ClassesPage {
   }
 
   async assignTeachers(group: ClassDetail) {
+    if (this.busy() || !this.teachersChanged(group)) return;
     const ids = this.teacherIds.value;
     if (group.studentCount && !hasActiveAssignedTeacher(ids, this.teachers())) {
       this.notifications.error('Keep at least one active teacher while students are enrolled.');

@@ -110,7 +110,6 @@ export class ExamTimerService {
         this.warningShown = true;
         this.notifications.error(
           'One minute or less remains. Finish your answers before the deadline.',
-          { duration: 8000 },
         );
       }
       return;

@@ -3,10 +3,24 @@ import { PaginationMeta, parsePageMeta } from './pagination.model';
 import type { SortOrder } from './pagination.model';
 import type { FormArray, FormControl, FormGroup } from '@angular/forms';
 import type { PersonReference } from './person-reference.model';
-import type { AttemptQuestionOption } from './question.models';
+import type { AttemptQuestion, AttemptQuestionOption } from './question.models';
 
-export type QuestionType = 'single' | 'multiple' | 'truefalse' | 'text';
+export type QuestionType = AttemptQuestion['type'];
 export type QuestionDifficulty = 'easy' | 'medium' | 'hard';
+
+export const QUESTION_DIFFICULTIES: readonly QuestionDifficulty[] = ['easy', 'medium', 'hard'];
+export const QUESTION_TYPES: readonly QuestionType[] = ['single', 'multiple', 'truefalse', 'text'];
+const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
+  single: 'Single choice',
+  multiple: 'Multiple choice',
+  truefalse: 'True / False',
+  text: 'Short text',
+};
+
+export function questionTypeLabel(type: QuestionType): string {
+  return QUESTION_TYPE_LABELS[type];
+}
+
 export type QuestionStatus = 'active' | 'archived';
 export type QuestionListStatus = QuestionStatus | 'all';
 export type QuestionSortField = 'createdAt' | 'updatedAt' | 'difficulty' | 'marks' | 'topic';
@@ -26,7 +40,7 @@ interface QuestionUsage {
   readonly publishedExams: number;
 }
 
-interface QuestionMutationBase {
+interface QuestionFields {
   readonly subjectId: number;
   readonly topic: string;
   readonly difficulty: QuestionDifficulty;
@@ -34,7 +48,7 @@ interface QuestionMutationBase {
   readonly marks: number;
 }
 
-interface QuestionBase extends QuestionMutationBase {
+interface QuestionBase extends QuestionFields {
   readonly id: number;
   readonly subject: string;
   readonly status: QuestionStatus;
@@ -78,6 +92,10 @@ export interface ActiveQuestionAction {
   readonly action: QuestionAction;
 }
 
+export interface QuestionActionState extends ActiveQuestionAction {
+  readonly status: 'working' | 'uncertain' | 'retry';
+}
+
 export interface QuestionListQuery {
   readonly page: number;
   readonly limit: number;
@@ -93,32 +111,28 @@ export interface QuestionListQuery {
 
 type QuestionOptionInput = Omit<QuestionOption, 'id'> & { readonly id?: string };
 
-interface SingleQuestionMutation extends QuestionMutationBase {
-  readonly type: 'single';
+interface ChoiceQuestionRequest extends QuestionFields {
+  readonly type: 'single' | 'multiple';
   readonly options: readonly QuestionOptionInput[];
 }
 
-interface MultipleQuestionMutation extends QuestionMutationBase {
-  readonly type: 'multiple';
-  readonly options: readonly QuestionOptionInput[];
-}
-
-interface TrueFalseQuestionMutation extends QuestionMutationBase {
+interface TrueFalseQuestionRequest extends QuestionFields {
   readonly type: 'truefalse';
   readonly correctAnswer: boolean;
 }
 
-interface ShortTextQuestionMutation extends QuestionMutationBase {
+interface ShortTextQuestionRequest extends QuestionFields {
   readonly type: 'text';
   readonly acceptedAnswers: readonly string[];
   readonly caseSensitive: boolean;
 }
 
-export type QuestionMutation =
-  | SingleQuestionMutation
-  | MultipleQuestionMutation
-  | TrueFalseQuestionMutation
-  | ShortTextQuestionMutation;
+export type QuestionSaveRequest =
+  | ChoiceQuestionRequest
+  | TrueFalseQuestionRequest
+  | ShortTextQuestionRequest;
+
+export type QuestionSaveStatus = 'idle' | 'saving' | 'checking' | 'retry' | 'uncertain' | 'conflict';
 
 export interface QuestionListResponse {
   readonly data: readonly TeacherQuestion[];
@@ -146,7 +160,6 @@ export interface QuestionFormControls {
 
 export type OptionFormGroup = FormGroup<OptionControls>;
 export type QuestionForm = FormGroup<QuestionFormControls>;
-export type QuestionFormValue = ReturnType<QuestionForm['getRawValue']>;
 
 function parseQuestionBase(value: Record<string, unknown>): QuestionBase | null {
   const { id, subjectId, subject, topic, difficulty, text, marks, status, createdBy, createdAt, updatedAt, usage } =
