@@ -90,7 +90,8 @@ export function toLocalDateTime(value: string | null): string {
   if (!Number.isFinite(date.getTime())) {
     return '';
   }
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000); 
+  // Convert to local time by adjusting for the timezone offset
   return local.toISOString().slice(0, 19);
 }
 

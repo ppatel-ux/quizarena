@@ -47,7 +47,7 @@ export class AttemptRecoveryService {
   private userId: number | null = null;
   private attemptId: number | null = null;
   private generation = 0;
-  private recordRevision = 0;
+  private recordRevision = 0; // Revision number of the last persisted recovery record. Incremented whenever a new record is saved to storage.
   private unresolvedRecord: AttemptRecoveryRecord | null = null;
   private pendingPersistence = false;
   private persistenceRunning = false;
@@ -59,7 +59,8 @@ export class AttemptRecoveryService {
   constructor() {
     this.state.recoveryChanges$
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.schedulePersistence());
+      .subscribe(() => this.schedulePersistence());  // INITIATES INDEXDB WRITES
+      // Schedule persistence whenever there are changes in the recovery state (e.g., local answers or review flags change).
 
     this.state.lifecycleEvents$
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -295,6 +296,7 @@ export class AttemptRecoveryService {
     this._hasConflicts.set(hasConflicts);
   }
 
+  // Schedules a persistence operation to save the current recovery state to storage.
   private schedulePersistence(): void {
     if (
       this.userId === null ||
@@ -308,11 +310,13 @@ export class AttemptRecoveryService {
     }
 
     this.pendingPersistence = true;
-    if (!this.persistenceRunning) {
-      void this.runPersistenceQueue(this.generation, this.userId, this.attemptId);
+    if (!this.persistenceRunning) { // If no persistence operation is currently running, start one.
+      void this.runPersistenceQueue(this.generation, this.userId, this.attemptId); 
+      // Run the persistence queue to handle saving the current recovery state to storage.
     }
   }
 
+  // Runs the persistence queue to save the current recovery state to storage.
   private async runPersistenceQueue(
     generation: number,
     userId: number,
@@ -336,8 +340,8 @@ export class AttemptRecoveryService {
         if (snapshot === null) {
           this.recordRevision = await this.storage.delete(userId, attemptId);
         } else {
-          await this.storage.write(snapshot);
-          this.recordRevision = snapshot.revision;
+          await this.storage.write(snapshot); // Write the current recovery state to storage.
+          this.recordRevision = snapshot.revision; // Update the record revision to reflect the latest saved state.
         }
 
         if (!this.isCurrent(generation, userId, attemptId)) {

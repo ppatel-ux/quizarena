@@ -434,16 +434,18 @@ export class AttemptStateService {
 
   updateLocalAnswer(questionId: number, answer: AttemptAnswerValue): boolean {
     const question = this.getEditableQuestion(questionId);
-    if (!question || parseAttemptAnswer(answer, question) === null) {
+    if (!question || parseAttemptAnswer(answer, question) === null) { // Check if the question is editable and the answer is valid
       return false;
     }
 
     // Changing a response leaves its review flag alone.
-    const review = this._localAnswers()[questionId]?.markedForReview;
+    const review = this._localAnswers()[questionId]?.markedForReview; // Preserve the existing review flag if it exists
     this.setLocalAnswer(questionId, review === undefined ? answer : { ...answer, markedForReview: review });
     return true;
   }
 
+  // Clears the local answer for a question, preserving the review flag if it exists.
+  // Returns true if the answer was cleared, false if the question is not editable.
   clearLocalAnswer(questionId: number): boolean {
     if (!this.getEditableQuestion(questionId)) {
       return false;
@@ -546,12 +548,13 @@ export class AttemptStateService {
   }
 
   private notifyRecoveryStateChanged(): void {
-    this._revision.update((revision) => revision + 1);
-    this.recoveryChangesSubject.next(this._revision());
+    this._revision.update((revision) => revision + 1); // Increment the revision signal to indicate a change in recovery state
+    // revision signal is used to notify subscribers that the recovery state has changed, allowing them to react accordingly.
+    this.recoveryChangesSubject.next(this._revision()); // Notify subscribers that the recovery state has changed by emitting the new revision value
   }
 
   private getEditableQuestion(questionId: number): AttemptQuestion | null {
-    if (!this.canEditAnswers() || !Number.isInteger(questionId)) {
+    if (!this.canEditAnswers() || !Number.isInteger(questionId)) { // Check if the question can be edited and the ID is an integer
       return null;
     }
 

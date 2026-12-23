@@ -304,9 +304,10 @@ export class ExamBuilderPage implements CanDeactivateAware {
   }
 
   protected addQuestion(question: TeacherQuestion): void {
+    // If the exam is published or saving is blocked, do not allow adding questions.
     if (
       this.isPublished() ||
-      this.saveBlocked() ||
+      this.saveBlocked() || 
       question.status !== 'active' ||
       this.isQuestionSelected(question.id) ||
       this.selectedQuestions.length >= MAX_EXAM_QUESTIONS
@@ -538,11 +539,11 @@ export class ExamBuilderPage implements CanDeactivateAware {
 
   private acceptExam(exam: TeacherExamDetail): void {
     this.exam.set(exam);
-    this.form.controls.questions.clear({ emitEvent: false });
+    this.form.controls.questions.clear({ emitEvent: false }); // false because we will patchValue later, which will emit a value change event.
     const questionDetails = new Map<number, ExamQuestionInfo>();
     for (const item of exam.questions) {
       this.form.controls.questions.push(createSelection(item.questionId, item.marks), {
-        emitEvent: false,
+        emitEvent: false, 
       });
       if (item.question) {
         questionDetails.set(item.questionId, item.question);
@@ -575,8 +576,8 @@ export class ExamBuilderPage implements CanDeactivateAware {
       this.disablePublishedFields();
     }
     this.form.markAsPristine();
-    this.form.updateValueAndValidity({ emitEvent: false });
-    this.captureInitialFormValue();
+    this.form.updateValueAndValidity({ emitEvent: false }); 
+    this.captureInitialFormValue(); 
     this.leaveProtection.reset();
     this.resetSaveState();
     this.clearServerErrors();

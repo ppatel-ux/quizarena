@@ -122,7 +122,7 @@ export class Login {
     const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl'); // get returnUrl from query params, if any
 
     const destination =
-      getValidatedReturnUrl(this.router, returnUrl, role) ??
+      getValidatedReturnUrl(this.router, returnUrl, role) ?? 
       getRoleDefaultRoute(role);
       // destination stores the route to navigate to after successful login, 
       // if returnUrl is valid then navigate to returnUrl, else navigate to default route based on user role

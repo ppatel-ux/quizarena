@@ -19,7 +19,7 @@ export interface StudentAttempt {
   student: Pick<AuthUser, 'id' | 'name' | 'email' | 'className'>;
   status: 'not-started' | AttemptStatus;
   submittedAt: string | null;
-  timeTakenSeconds: number | null;
+  timeTakenSeconds: number | null; 
   score: number | null;
   totalMarks: number | null;
   percentage: number | null;

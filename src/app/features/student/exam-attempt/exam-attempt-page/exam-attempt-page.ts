@@ -226,6 +226,8 @@ export class ExamAttemptPage implements CanDeactivateAware {
     return this.attemptState.localAnswers()[String(question.id)] ?? null;
   }
 
+  // Updates the local answer for the current question in the attempt state.
+  // This method is called when the student selects or modifies their answer.
   protected updateAnswer(answer: AttemptAnswerValue): void {
     const question = this.attemptState.currentQuestion();
     if (question) {
