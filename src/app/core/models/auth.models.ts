@@ -42,7 +42,7 @@ export type SessionStorageResult =
 
 export type SessionInvalidationReason =
   | 'manual-logout' // intentional logout
-  | 'local-expiration' // expired token in local storage
+  | 'local-expiration' // expired token in session storage
   | 'server-expiration' // expired token detected by server
   | 'invalid-token' // invalid token detected by server
   | 'account-deactivated' // account deactivated by admin

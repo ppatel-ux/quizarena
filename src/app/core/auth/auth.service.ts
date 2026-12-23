@@ -3,7 +3,7 @@ import { DestroyRef, Service, inject, signal, computed } from '@angular/core';
 import { firstValueFrom, timeout, TimeoutError, Subject, takeUntil } from 'rxjs';
 
 import { AuthApiService } from './auth-api.service';
-import { AuthStorageService, AUTH_SESSION_STORAGE_KEY } from './auth-storage.service';
+import { AuthStorageService } from './auth-storage.service';
 import { getAuthRejectionReason } from './auth-error';
 import { ApiError } from '../models/api-error.model';
 import type {
@@ -59,7 +59,6 @@ export class AuthService {
 
     this.document.addEventListener('visibilitychange', this.handleVisibilityChange);
     browserWindow?.addEventListener('focus', this.handleWindowFocus);
-    browserWindow?.addEventListener('storage', this.handleStorageChange);
 
     this.destroyRef.onDestroy(() => {
       this.sessionVersion++;
@@ -68,7 +67,6 @@ export class AuthService {
       this.cancelAuthRequests$.complete();
       this.document.removeEventListener('visibilitychange', this.handleVisibilityChange);
       browserWindow?.removeEventListener('focus', this.handleWindowFocus);
-      browserWindow?.removeEventListener('storage', this.handleStorageChange);
     });
   }
 
@@ -251,15 +249,6 @@ export class AuthService {
 
   private readonly handleWindowFocus = (): void => {
     void this.checkSessionExpiration();
-  };
-
-  private readonly handleStorageChange = (event: StorageEvent): void => {
-    if (event.key !== AUTH_SESSION_STORAGE_KEY && event.key !== null) return;
-    if (event.newValue === null) {
-      this.invalidateSession('missing-authentication', this.sessionVersion);
-    } else {
-      void this.startRestoration();
-    }
   };
 
   private isCurrentSession(session: StoredSession, version: number): boolean {

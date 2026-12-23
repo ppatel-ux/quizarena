@@ -49,7 +49,7 @@ The seeded accounts all use the local demo password `Password@123`.
 | rohan@quizarena.test | Student (Class 10-A) |
 | ayaan@quizarena.test | Deactivated student for login rejection tests |
 
-Use separate browser profiles for the teacher and student during the demo. Tabs in one profile share the same login session.
+Use separate browser tabs for the teacher and student during the demo. Each tab has its own login session. Duplicating a tab copies its current session, and signing out of either tab leaves the other signed in.
 
 ## Project status
 
@@ -57,7 +57,7 @@ Use separate browser profiles for the teacher and student during the demo. Tabs 
 
 | Area | Features |
 | --- | --- |
-| Authentication | Login, logout, role-based routing, session restoration and expiration |
+| Authentication | Login, logout, role-based routing, independent tab sessions, session restoration and expiration |
 | Admin | Create and edit users, deactivate and reactivate accounts, server-side search/filter/sort/pagination, create classes, assign teachers and enroll or remove students |
 | Teacher | Question bank with single choice, multiple choice, true/false and short text, draft and publish exams, student results, whole-exam statistics and manual review |
 | Student | Assigned exams, start and resume, countdown, question navigation, review markers, local answer recovery on refresh, manual submission, answer review and exam history |
@@ -68,7 +68,7 @@ Students' answers are saved locally in IndexedDB while taking an exam. Submissio
 ### Not implemented or known limitations
 
 - Public registration, password recovery and email verification. Admin creates student and teacher accounts.
-- Production deployment, production authentication and a persistent database service. The supplied local API uses JSON storage, demo credentials and JavaScript-readable localStorage.
+- Production deployment, production authentication and a persistent database service. The supplied local API uses JSON storage and demo credentials. The frontend stores authentication in JavaScript-readable sessionStorage.
 - Server-side enforcement of requiring a teacher before adding students to a class. The frontend enforces this requirement in its class and user screens.
 - Tamper-resistant timer enforcement for the final answer payload. The frontend locks answers at expiry, and the mock API accepts manual submission after expiry.
 - Guaranteed offline recovery, storage quota recovery and simultaneous editing of one attempt in multiple browser tabs. IndexedDB provides best-effort local recovery.

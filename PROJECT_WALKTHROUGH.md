@@ -180,11 +180,11 @@ this.navigateAfterAuthentication(user.role);
 | --- | --- |
 | [auth.service.ts](src/app/core/auth/auth.service.ts) | Application-wide session state. initialize(), restoreSession(), login(), logout(), getAccessToken(), expiration and invalidation |
 | [auth-api.service.ts](src/app/core/auth/auth-api.service.ts) | login() POST /auth/login, getCurrentUser() GET /auth/me |
-| [auth-storage.service.ts](src/app/core/auth/auth-storage.service.ts) | Validates, reads, writes and removes the localStorage session key quizarena:auth:session |
+| [auth-storage.service.ts](src/app/core/auth/auth-storage.service.ts) | Validates, reads, writes and removes the sessionStorage key quizarena:auth:session |
 | `core/models/auth.models.ts` | UserRole, AuthUser, LoginRequest, LoginResponse, StoredSession, AuthState and invalidation event types |
 | `core/auth/auth-error.ts` | Classifies rejection errors so feature pages can respond appropriately |
 
-AuthService owns the verified user signal and token/expiry. AuthStorageService stores token and expiry to recover a session after refresh. On reload the API verifies the user with GET /auth/me. The service schedules expiration and rechecks when relevant, including focus, visibility and cross-tab storage changes. It uses a session version to reject stale responses from a previous account. Logout clears the session and routes away. The user's password is never stored in localStorage.
+AuthService owns the verified user signal and token/expiry. AuthStorageService stores token and expiry in sessionStorage to recover a session after refresh. On reload the API verifies the user with GET /auth/me. The service schedules expiration and rechecks on focus and visibility changes. It uses a session version to reject stale responses from a previous account. Duplicated tabs start with a copy of the session and can then sign out or sign in independently. Logout clears the current tab's session and routes away. The user's password is never stored in browser storage.
 
 ### Error screens
 

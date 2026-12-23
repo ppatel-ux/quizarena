@@ -2,14 +2,23 @@ import { Service } from '@angular/core';
 import { isRecord, isDateString } from '../models/api-validation';
 import type { SessionReadResult, SessionStorageResult, StoredSession } from '../models/auth.models';
 
-export const AUTH_SESSION_STORAGE_KEY = 'quizarena:auth:session';
+const AUTH_SESSION_STORAGE_KEY = 'quizarena:auth:session';
 
 @Service()
 export class AuthStorageService {
+  constructor() {
+    // Clear the old shared login record when upgrading to per-tab authentication.
+    try {
+      localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
+    } catch {
+      // Access to legacy storage is optional.
+    }
+  }
+
   readSession(): SessionReadResult {
     let rawSession: string | null;
     try {
-      rawSession = localStorage.getItem(AUTH_SESSION_STORAGE_KEY);
+      rawSession = sessionStorage.getItem(AUTH_SESSION_STORAGE_KEY);
     } catch {
       return { status: 'error', message: 'Unable to access stored session.' };
     }
@@ -34,7 +43,7 @@ export class AuthStorageService {
 
     const { accessToken, expiresAt } = session;
     try {
-      localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify({ accessToken, expiresAt }));
+      sessionStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify({ accessToken, expiresAt }));
       return { success: true };
     } catch {
       return { success: false, message: 'Unable to persist authentication session.' };
@@ -43,7 +52,7 @@ export class AuthStorageService {
 
   removeSession(): SessionStorageResult {
     try {
-      localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
+      sessionStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
       return { success: true };
     } catch {
       return { success: false, message: 'Unable to remove authentication session.' };
