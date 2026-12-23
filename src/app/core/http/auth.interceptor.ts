@@ -25,35 +25,34 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   // Remember the version that issued this request in case the user signs in again.
   const sessionVersion = auth.getSessionVersion();
 
-  return next(request.clone({
-    setHeaders: {
-      Authorization: `Bearer ${accessToken}`
-    }
-  })).pipe(
+  return next(
+    request.clone({
+      setHeaders: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    }),
+  ).pipe(
     catchError((error: unknown) => {
       const reason = getAuthRejectionReason(error);
 
       if (reason) {
-        auth.invalidateRejectedSession(reason, sessionVersion);
+        auth.invalidateSession(reason, sessionVersion);
       }
 
       return throwError(() => error);
-    })
+    }),
   );
 };
 
-function isProtectedApiRequest(
-  requestUrl: string,
-  apiBaseUrl: string,
-  baseUrl: string
-): boolean {
+function isProtectedApiRequest(requestUrl: string, apiBaseUrl: string, baseUrl: string): boolean {
   const api = new URL(apiBaseUrl, baseUrl);
   const request = new URL(requestUrl, baseUrl);
   const apiPath = api.pathname.replace(/\/+$/, '');
   const requestPath = request.pathname.replace(/\/+$/, '');
 
   // The token belongs only to the configured API origin and path.
-  const belongsToApi = request.origin === api.origin &&
+  const belongsToApi =
+    request.origin === api.origin &&
     (requestPath === apiPath || requestPath.startsWith(`${apiPath}/`));
 
   if (!belongsToApi) return false;

@@ -1,23 +1,17 @@
-import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { timeout, catchError, of, from } from 'rxjs';
+
+import { PageRequests } from '../../../core/http/page-requests';
+import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
+
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
-import {
-  catchError,
-  firstValueFrom,
-  from,
-  of,
-  timeout,
-} from 'rxjs';
+
 import { Router } from '@angular/router';
 
 import { AuthService } from '../../../core/auth/auth.service';
-import {
-  isAuthenticationOrForbiddenError,
-} from '../../../core/auth/auth-error';
+import { isAuthenticationOrForbiddenError } from '../../../core/auth/auth-error';
 import { NotificationService } from '../../../core/services/notification.service';
-import {
-  AttemptSubmitDialog,
-} from '../../../core/dialogs/attempt-submit-dialog/attempt-submit-dialog';
+import { AttemptSubmitDialog } from '../../../core/dialogs/attempt-submit-dialog/attempt-submit-dialog';
 import type {
   AttemptSubmitDialogData,
   AttemptSubmitDialogResult,
@@ -36,6 +30,7 @@ const SUBMISSION_REQUEST_TIMEOUT_MS = 15000; // Timeout for submission requests 
 
 @Service()
 export class AttemptSubmissionService {
+  private readonly requests = new PageRequests();
   private readonly state = inject(AttemptStateService);
   private readonly api = inject(StudentExamAttemptApiService);
   private readonly recovery = inject(AttemptRecoveryService);
@@ -54,28 +49,22 @@ export class AttemptSubmissionService {
   readonly message = this._message.asReadonly();
   readonly navigationError = this._navigationError.asReadonly();
   readonly isBusy = computed(
-    () =>
-      this._status() === 'confirming' || 
-      this._status() === 'submitting',
+    () => this._status() === 'confirming' || this._status() === 'submitting',
   );
   readonly canRetry = computed(() => this._status() === 'failed');
 
   private activeAttemptId: number | null = null;
   private generation = 0;
   private completedAttemptId: number | null = null;
-  private confirmationRef: MatDialogRef<
-    AttemptSubmitDialog,
-    AttemptSubmitDialogResult
-  > | null = null;
+  private confirmationRef: MatDialogRef<AttemptSubmitDialog, AttemptSubmitDialogResult> | null =
+    null;
 
   constructor() {
-    this.state.lifecycleEvents$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((event) => {
-        if (event === 'submitted') {
-          this.handleSubmittedState();
-        }
-      });
+    this.state.lifecycleEvents$.pipe(takeUntilDestroyed()).subscribe((event) => {
+      if (event === 'submitted') {
+        this.handleSubmittedState();
+      }
+    });
 
     this.destroyRef.onDestroy(() => this.stop());
   }
@@ -102,7 +91,7 @@ export class AttemptSubmissionService {
     this._navigationError.set(null);
   }
 
-  async submit(): Promise<void> {
+  submit(): void {
     const attemptId = this.activeAttemptId;
     if (
       attemptId === null ||
@@ -132,26 +121,26 @@ export class AttemptSubmissionService {
       autoFocus: 'first-tabbable',
     });
     this.confirmationRef = reference;
-    const result = await firstValueFrom(
-      reference.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)),
-      { defaultValue: 'cancel' },
-    );
-    this.confirmationRef = null;
-    if (generation !== this.generation || this.activeAttemptId !== attemptId) {
-      return;
-    }
-    if (result !== 'submit') {
-      this._status.set('idle');
-      return;
-    }
-    this.beginSubmission(attemptId, generation);
+    this.requests.run(reference.afterClosed(), {
+      next: (result) => {
+        this.confirmationRef = null;
+        if (generation !== this.generation || this.activeAttemptId !== attemptId) {
+          return;
+        }
+        if (result !== 'submit') {
+          this._status.set('idle');
+          return;
+        }
+        this.beginSubmission(attemptId, generation);
+      },
+    });
   }
 
   retry(): void {
     if (!this.canRetry() || this.activeAttemptId === null) {
       return;
     }
-    void this.submit();
+    this.submit();
   }
 
   navigateToResult(): void {
@@ -163,7 +152,7 @@ export class AttemptSubmissionService {
 
   private beginSubmission(attemptId: number, generation: number): void {
     if (
-      generation !== this.generation || 
+      generation !== this.generation ||
       attemptId !== this.activeAttemptId ||
       !this.state.beginSubmission()
     ) {
@@ -172,70 +161,68 @@ export class AttemptSubmissionService {
 
     this._status.set('submitting');
     this._message.set(null);
-    this.sendSubmission(attemptId, generation);
-  }
-
-  private async sendSubmission(attemptId: number, generation: number): Promise<void> {
     if (!this.isCurrent(generation, attemptId)) {
       return;
     }
 
-    try {
-      const rawResponse = await firstValueFrom(
-        this.api.submitAttempt(attemptId, {
+    this.requests.run(
+      this.api
+        .submitAttempt(attemptId, {
           answers: this.state.answersForSubmission(),
-        }).pipe(
-          timeout({ first: SUBMISSION_REQUEST_TIMEOUT_MS }),
-          takeUntilDestroyed(this.destroyRef),
-        ),
-      );
-      if (!this.isCurrent(generation, attemptId)) {
-        return;
-      }
-      const response = parseAttemptSubmissionResponse(rawResponse);
-      if (!response || response.id !== attemptId) {
-        await this.checkSubmission(attemptId, generation);
-        return;
-      }
-      if (
-        !this.state.confirmSubmission(attemptId)
-      ) {
-        this.fail('The submission response belongs to a different attempt.');
-        return;
-      }
-      void this.finishSubmission(attemptId);
-    } catch (error: unknown) {
-      if (!this.isCurrent(generation, attemptId)) {
-        return;
-      }
-      if (isAuthenticationOrForbiddenError(error)) {
-        this.fail(
-          'Your session is no longer valid. Submission could not be confirmed; recovery data is being preserved.',
-        );
-        return;
-      }
-      await this.checkSubmission(attemptId, generation);
-    }
+        })
+        .pipe(timeout({ first: SUBMISSION_REQUEST_TIMEOUT_MS })),
+      {
+        next: (rawResponse) => {
+          if (!this.isCurrent(generation, attemptId)) {
+            return;
+          }
+          const response = parseAttemptSubmissionResponse(rawResponse);
+          if (!response || response.id !== attemptId) {
+            this.checkSubmission(attemptId, generation);
+            return;
+          }
+          if (!this.state.confirmSubmission(attemptId)) {
+            this.fail('The submission response belongs to a different attempt.');
+            return;
+          }
+          this.finishSubmission(attemptId);
+        },
+        error: (error) => {
+          if (!this.isCurrent(generation, attemptId)) {
+            return;
+          }
+          if (isAuthenticationOrForbiddenError(error)) {
+            this.fail(
+              'Your session is no longer valid. Submission could not be confirmed; recovery data is being preserved.',
+            );
+            return;
+          }
+          this.checkSubmission(attemptId, generation);
+        },
+      },
+    );
   }
 
   // A lost response can mean the server already accepted the manual submission.
   // Only read the status here. Another POST always requires confirmation.
-  private async checkSubmission(attemptId: number, generation: number): Promise<void> {
-    const result = await firstValueFrom(
+  private checkSubmission(attemptId: number, generation: number): void {
+    this.requests.run(
       this.api.getAttempt(attemptId).pipe(
         timeout({ first: SUBMISSION_REQUEST_TIMEOUT_MS }),
         catchError(() => of(null)),
-        takeUntilDestroyed(this.destroyRef),
       ),
-      { defaultValue: null },
-    );
-    if (!this.isCurrent(generation, attemptId)) return;
+      {
+        next: (result) => {
+          if (!this.isCurrent(generation, attemptId)) return;
 
-    const attempt = parseStudentAttemptResponse(result);
-    if (attempt?.status === 'submitted' && this.state.confirmSubmittedResponse(attempt)) {
-      return;
-    }
-    this.fail('Submission could not be confirmed. Please try again.');
+          const attempt = parseStudentAttemptResponse(result);
+          if (attempt?.status === 'submitted' && this.state.confirmSubmittedResponse(attempt)) {
+            return;
+          }
+          this.fail('Submission could not be confirmed. Please try again.');
+        },
+      },
+    );
   }
 
   private handleSubmittedState(): void {
@@ -247,10 +234,10 @@ export class AttemptSubmissionService {
     ) {
       return;
     }
-    void this.finishSubmission(attemptId);
+    this.finishSubmission(attemptId);
   }
 
-  private async finishSubmission(attemptId: number): Promise<void> {
+  private finishSubmission(attemptId: number): void {
     if (this.completedAttemptId === attemptId) {
       return;
     }
@@ -264,35 +251,42 @@ export class AttemptSubmissionService {
     const userId = this.auth.currentUser()?.id;
     const cleanup =
       userId === undefined
-        ? Promise.resolve(false)
+        ? of(false)
         : this.recovery.cleanupAfterConfirmedSubmission(userId, attemptId);
     const finishGeneration = this.generation;
-    const cleaned = await firstValueFrom(from(cleanup).pipe(
-      timeout({ first: 3000 }),
-      catchError(() => of(false)),
-      takeUntilDestroyed(this.destroyRef),
-    ), { defaultValue: false });
-    if (!this.isCurrent(finishGeneration, attemptId)) return;
+    this.requests.run(
+      cleanup.pipe(
+        timeout({ first: 3000 }),
+        catchError(() => of(false)),
+      ),
+      {
+        next: (cleaned) => {
+          if (!this.isCurrent(finishGeneration, attemptId)) return;
 
-    if (!cleaned) {
-      this.notifications.warning(
-        this.recovery.hasUnconfirmedRecovery()
-          ? 'Submission is confirmed, but unconfirmed answers remain in local recovery and were not deleted.'
-          : 'Submission is confirmed, but local recovery cleanup could not be completed.',
-      );
-    }
-    void this.navigateToResultPage(attemptId);
+          if (!cleaned) {
+            this.notifications.warning(
+              this.recovery.hasUnconfirmedRecovery()
+                ? 'Submission is confirmed, but unconfirmed answers remain in local recovery and were not deleted.'
+                : 'Submission is confirmed, but local recovery cleanup could not be completed.',
+            );
+          }
+          this.navigateToResultPage(attemptId);
+        },
+      },
+    );
   }
 
-
-  private async navigateToResultPage(attemptId: number): Promise<void> {
+  private navigateToResultPage(attemptId: number): void {
     const message = 'Submission is confirmed, but the result page could not be opened.';
-    try {
-      const navigated = await this.router.navigate(['/student', 'results', attemptId], { replaceUrl: true });
-      this._navigationError.set(navigated ? null : message);
-    } catch {
-      this._navigationError.set(message);
-    }
+    this.requests.run(
+      from(this.router.navigate(['/student', 'results', attemptId], { replaceUrl: true })),
+      {
+        next: (navigated) => this._navigationError.set(navigated ? null : message),
+        error: () => {
+          this._navigationError.set(message);
+        },
+      },
+    );
   }
 
   private fail(message: string): void {
@@ -308,6 +302,4 @@ export class AttemptSubmissionService {
       attemptId === this.state.attemptId()
     );
   }
-
-
 }

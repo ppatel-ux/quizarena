@@ -1,3 +1,18 @@
+import {
+  Subject,
+  Observable,
+  concatAll,
+  finalize,
+  AsyncSubject,
+  defer,
+  concatMap,
+  tap,
+  catchError,
+  EMPTY,
+  map,
+  of,
+} from 'rxjs';
+
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Service, inject } from '@angular/core';
 
@@ -16,193 +31,152 @@ export class AttemptRecoveryStorageService {
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
 
-  private databasePromise: Promise<IDBDatabase> | null = null;
-  private operationQueue: Promise<void> = Promise.resolve();
-  private readonly latestOperationByKey = new Map<string, number>();
-  private readonly highestRevisionByKey = new Map<string, number>();
-  private operationSequence = 0;
+  private database?: IDBDatabase;
+  private readonly operations = new Subject<Observable<unknown>>();
+  // A newer edit can replace an older save that is still waiting in the queue.
+  private readonly latestRevision = new Map<string, number>();
 
   constructor() {
-    this.destroyRef.onDestroy(() => {
-      void this.operationQueue.finally(() => {
-        const databasePromise = this.databasePromise;
-        this.databasePromise = null;
-        void databasePromise?.then((database) => database.close()).catch(() => undefined);
-      });
-    });
+    // Finish pending writes, including the final snapshot queued during page teardown.
+    this.operations
+      .pipe(
+        concatAll(),
+        finalize(() => this.database?.close()),
+      )
+      .subscribe();
+    this.destroyRef.onDestroy(() => queueMicrotask(() => this.operations.complete()));
   }
 
-  read(userId: number, attemptId: number): Promise<AttemptRecoveryRecord | null> {
-    return this.enqueue(async () => {
-      const database = await this.openDatabase();
+  // Run one transaction at a time. Each caller receives only its own result.
+  private enqueue<T>(operation: (database: IDBDatabase) => Observable<T>): Observable<T> {
+    const result = new AsyncSubject<T>();
+    this.operations.next(
+      defer(() => this.openDatabase()).pipe(
+        concatMap(operation),
+        tap(result),
+        catchError(() => EMPTY),
+      ),
+    );
+    return result.asObservable();
+  }
+
+  read(userId: number, attemptId: number): Observable<AttemptRecoveryRecord | null> {
+    return this.enqueue((database) => {
       const transaction = database.transaction(STORE_NAME, 'readonly');
       const request = transaction
         .objectStore(STORE_NAME)
         .get([userId, attemptId]) as IDBRequest<unknown>;
-      const result = await this.readRequest(request, transaction);
-      if (result === undefined) {
-        return null;
-      }
-      if (!isAttemptRecoveryRecord(result)) {
-        throw new Error('Stored exam recovery data has an invalid record shape.');
-      }
-      const key = this.getKey(userId, attemptId);
-      this.highestRevisionByKey.set(
-        key,
-        Math.max(this.highestRevisionByKey.get(key) ?? -1, result.revision),
+      return this.transactionComplete(transaction).pipe(
+        map(() => {
+          const result = request.result;
+          if (result === undefined) {
+            return null;
+          }
+          if (!isAttemptRecoveryRecord(result) || !Number.isSafeInteger(result.revision)) {
+            throw new Error('Stored exam recovery data has an invalid record shape.');
+          }
+          const key = this.getKey(userId, attemptId);
+          this.latestRevision.set(
+            key,
+            Math.max(this.latestRevision.get(key) ?? -1, result.revision),
+          );
+          return result;
+        }),
       );
-      return result;
     });
   }
 
-  write(record: AttemptRecoveryRecord): Promise<void> {
+  write(record: AttemptRecoveryRecord): Observable<void> {
     const key = this.getKey(record.userId, record.attemptId);
-    if (record.revision <= (this.highestRevisionByKey.get(key) ?? -1)) {
-      return Promise.resolve();
+    if (record.revision <= (this.latestRevision.get(key) ?? -1)) {
+      return of(undefined);
     }
-    const operationId = ++this.operationSequence;
-    this.latestOperationByKey.set(key, operationId);
-    this.highestRevisionByKey.set(key, record.revision);
+    this.latestRevision.set(key, record.revision);
 
-    return this.enqueue(async () => {
-      if (this.latestOperationByKey.get(key) !== operationId) {
-        return;
+    return this.enqueue((database) => {
+      if (this.latestRevision.get(key) !== record.revision) {
+        return of(undefined);
       }
 
-      const database = await this.openDatabase();
       const transaction = database.transaction(STORE_NAME, 'readwrite');
       const store = transaction.objectStore(STORE_NAME);
       const currentRequest = store.get([record.userId, record.attemptId]) as IDBRequest<unknown>;
       currentRequest.onsuccess = () => {
         const current = currentRequest.result;
-        if (
-          this.latestOperationByKey.get(key) !== operationId ||
-          (isAttemptRecoveryRecord(current) && current.revision > record.revision)
-        ) {
-          if (isAttemptRecoveryRecord(current)) {
-            this.highestRevisionByKey.set(
-              key,
-              Math.max(this.highestRevisionByKey.get(key) ?? -1, current.revision),
-            );
-          }
+        if (this.latestRevision.get(key) !== record.revision) return;
+        // Another tab may have already stored a more recent answer.
+        if (isAttemptRecoveryRecord(current) && current.revision > record.revision) {
+          this.latestRevision.set(key, current.revision);
           return;
         }
         store.put(record);
       };
-      await this.transactionComplete(transaction);
+      return this.transactionComplete(transaction);
     });
   }
 
-  delete(userId: number, attemptId: number): Promise<number> {
+  delete(userId: number, attemptId: number): Observable<void> {
     const key = this.getKey(userId, attemptId);
-    const operationId = ++this.operationSequence;
-    this.latestOperationByKey.set(key, operationId);
-    const deletionRevision = (this.highestRevisionByKey.get(key) ?? -1) + 1;
-    this.highestRevisionByKey.set(key, deletionRevision);
+    const deletionRevision = (this.latestRevision.get(key) ?? -1) + 1;
+    this.latestRevision.set(key, deletionRevision);
 
-    return this.enqueue(async () => {
-      if (this.latestOperationByKey.get(key) !== operationId) {
-        return deletionRevision;
+    return this.enqueue((database) => {
+      if (this.latestRevision.get(key) !== deletionRevision) {
+        return of(undefined);
       }
 
-      const database = await this.openDatabase();
       const transaction = database.transaction(STORE_NAME, 'readwrite');
       transaction.objectStore(STORE_NAME).delete([userId, attemptId]);
-      await this.transactionComplete(transaction);
-      return deletionRevision;
+      return this.transactionComplete(transaction);
     });
   }
 
-  private enqueue<T>(operation: () => Promise<T>): Promise<T> {
-    const result = this.operationQueue.then(operation);
-    this.operationQueue = result.then(
-      () => undefined,
-      () => undefined,
-    );
-    return result;
-  }
-
-  private openDatabase(): Promise<IDBDatabase> {
-    if (this.databasePromise) {
-      return this.databasePromise;
-    }
-
-    const indexedDB = this.document.defaultView?.indexedDB;
-    if (!indexedDB) {
-      return Promise.reject(new Error('IndexedDB is unavailable in this browser context.'));
-    }
-
-    const promise = new Promise<IDBDatabase>((resolve, reject) => {
-      let settled = false;
-      const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
+  private openDatabase(): Observable<IDBDatabase> {
+    if (this.database) return of(this.database);
+    return new Observable((subscriber) => {
+      const factory = this.document.defaultView?.indexedDB;
+      if (!factory) throw new Error('IndexedDB is unavailable in this browser context.');
+      const request = factory.open(DATABASE_NAME, DATABASE_VERSION);
       request.onupgradeneeded = () => {
-        const database = request.result;
-        if (!database.objectStoreNames.contains(STORE_NAME)) {
-          database.createObjectStore(STORE_NAME, { keyPath: KEY_PATH });
-        }
+        const db = request.result;
+        if (!db.objectStoreNames.contains(STORE_NAME))
+          db.createObjectStore(STORE_NAME, { keyPath: KEY_PATH });
       };
       request.onsuccess = () => {
-        const database = request.result;
-        database.onversionchange = () => {
-          database.close();
-          if (this.databasePromise === promise) {
-            this.databasePromise = null;
-          }
+        const db = request.result;
+        if (subscriber.closed) {
+          db.close();
+          return;
+        }
+        this.database = db;
+        db.onversionchange = () => {
+          db.close();
+          this.database = undefined;
         };
-        if (!settled) {
-          settled = true;
-          resolve(database);
-        } else {
-          database.close();
-        }
+        subscriber.next(db);
+        subscriber.complete();
       };
-      request.onerror = () => {
-        if (!settled) {
-          settled = true;
-          reject(request.error ?? new Error('Unable to open exam recovery storage.'));
-        }
-      };
-      request.onblocked = () => {
-        if (!settled) {
-          settled = true;
-          reject(
-            new Error(
-              'Exam recovery storage is blocked by another open tab. Close other QuizArena tabs and retry.',
-            ),
-          );
-        }
-      };
+      request.onerror = () =>
+        subscriber.error(request.error ?? new Error('Unable to open exam recovery storage.'));
+      request.onblocked = () =>
+        subscriber.error(
+          new Error(
+            'Exam recovery storage is blocked by another open tab. Close other QuizArena tabs and retry.',
+          ),
+        );
     });
-
-    this.databasePromise = promise;
-    promise.catch(() => {
-      if (this.databasePromise === promise) {
-        this.databasePromise = null;
-      }
-    });
-    return promise;
   }
 
-  private readRequest<T>(request: IDBRequest<T>, transaction: IDBTransaction): Promise<T> {
-    return new Promise<T>((resolve, reject) => {
-      request.onsuccess = () => {
-        this.transactionComplete(transaction)
-          .then(() => resolve(request.result))
-          .catch(reject);
+  private transactionComplete(transaction: IDBTransaction): Observable<void> {
+    return new Observable((subscriber) => {
+      transaction.oncomplete = () => {
+        subscriber.next();
+        subscriber.complete();
       };
-      request.onerror = () => reject(request.error ?? new Error('Unable to read recovery data.'));
       transaction.onabort = () =>
-        reject(transaction.error ?? new Error('Reading recovery data was aborted.'));
-    });
-  }
-
-  private transactionComplete(transaction: IDBTransaction): Promise<void> {
-    return new Promise<void>((resolve, reject) => {
-      transaction.oncomplete = () => resolve();
+        subscriber.error(transaction.error ?? new Error('Exam recovery transaction was aborted.'));
       transaction.onerror = () =>
-        reject(transaction.error ?? new Error('Exam recovery transaction failed.'));
-      transaction.onabort = () =>
-        reject(transaction.error ?? new Error('Exam recovery transaction was aborted.'));
+        subscriber.error(transaction.error ?? new Error('Exam recovery transaction failed.'));
     });
   }
 

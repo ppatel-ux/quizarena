@@ -1,6 +1,10 @@
-import { TitleCasePipe } from '@angular/common';
-import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Observable } from 'rxjs';
+
+import { PageRequests } from '../../../core/http/page-requests';
+import { TitleCasePipe } from '@angular/common';
+import { Component, computed, effect, inject, signal } from '@angular/core';
+
 import { ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -9,14 +13,24 @@ import { MatInputModule } from '@angular/material/input';
 import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
 import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
 
 import type { CanDeactivateAware } from '../../../core/models/routing.model';
-import { ApiError, ApiFieldError, getApiErrorMessage, isUncertainApiFailure } from '../../../core/models/api-error.model';
+import {
+  ApiError,
+  ApiFieldError,
+  getApiErrorMessage,
+  isUncertainApiFailure,
+} from '../../../core/models/api-error.model';
 import { parsePositiveInteger, sameApiPayload } from '../../../core/models/api-validation';
 import { UnsavedChangesProtectionService } from '../routing/unsaved-changes-protection.service';
 import { QuestionBankApiService } from './question-bank-api.service';
-import { createQuestionForm, createOption, createAcceptedAnswer, questionFormRequest, savedQuestionRequest } from './question-editor-form';
+import {
+  createQuestionForm,
+  createOption,
+  createAcceptedAnswer,
+  questionFormRequest,
+  savedQuestionRequest,
+} from './question-editor-form';
 import {
   QUESTION_DIFFICULTIES,
   QUESTION_TYPES,
@@ -45,10 +59,10 @@ import {
   styleUrl: './question-editor-page.scss',
 })
 export class QuestionEditorPage implements CanDeactivateAware {
+  private readonly requests = new PageRequests();
   private readonly api = inject(QuestionBankApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly destroyRef = inject(DestroyRef);
   private readonly leaveProtection = inject(UnsavedChangesProtectionService);
 
   protected readonly form = createQuestionForm();
@@ -57,7 +71,9 @@ export class QuestionEditorPage implements CanDeactivateAware {
   protected readonly questionTypes = QUESTION_TYPES;
 
   protected readonly isEditing = this.route.snapshot.paramMap.has('questionId');
-  private readonly questionId = parsePositiveInteger(this.route.snapshot.paramMap.get('questionId'));
+  private readonly questionId = parsePositiveInteger(
+    this.route.snapshot.paramMap.get('questionId'),
+  );
   protected readonly question = signal<TeacherQuestion | null>(null);
   protected readonly subjects = signal<readonly QuestionSubject[]>([]);
   protected readonly subjectsLoading = signal(true);
@@ -71,8 +87,8 @@ export class QuestionEditorPage implements CanDeactivateAware {
   private initialFormValue = '';
   protected readonly hasUnsavedChanges = signal(false);
 
-  protected readonly saveBlocked = computed(() =>
-    this.saveStatus() !== 'idle' && this.saveStatus() !== 'retry',
+  protected readonly saveBlocked = computed(
+    () => this.saveStatus() !== 'idle' && this.saveStatus() !== 'retry',
   );
   protected readonly topics = computed(() => {
     const subjectId = this.selectedSubjectId();
@@ -85,22 +101,20 @@ export class QuestionEditorPage implements CanDeactivateAware {
       if (this.questionId === null) {
         this.errorMessage.set('The question ID is invalid.');
       } else {
-        void this.loadQuestion(this.questionId);
+        this.loadQuestion(this.questionId);
       }
     }
 
     this.loadSubjects();
 
-    this.form.controls.subjectId.valueChanges
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => {
-        this.selectedSubjectId.set(this.form.controls.subjectId.value);
-        this.form.controls.topic.setValue('', { emitEvent: false });
-        this.clearServerErrors();
-        this.domainError.set(null);
-      });
+    this.form.controls.subjectId.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.selectedSubjectId.set(this.form.controls.subjectId.value);
+      this.form.controls.topic.setValue('', { emitEvent: false });
+      this.clearServerErrors();
+      this.domainError.set(null);
+    });
 
-    this.form.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+    this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
       this.hasUnsavedChanges.set(JSON.stringify(this.form.getRawValue()) !== this.initialFormValue);
       if (this.serverFieldErrors().length > 0) {
         this.clearServerErrors();
@@ -120,7 +134,7 @@ export class QuestionEditorPage implements CanDeactivateAware {
     });
   }
 
-  canDeactivate(): boolean | Promise<boolean> {
+  canDeactivate(): boolean | Observable<boolean> {
     return this.leaveProtection.canDeactivate();
   }
 
@@ -156,15 +170,16 @@ export class QuestionEditorPage implements CanDeactivateAware {
   }
 
   protected retryQuestionLoad(): void {
-    if (this.questionId !== null) void this.loadQuestion(this.questionId);
+    if (this.questionId !== null) this.loadQuestion(this.questionId);
   }
 
-  protected async checkSaveOutcome(): Promise<void> {
-    if (this.saveStatus() !== 'uncertain' || this.pendingSave === null || this.questionId === null) return;
-    await this.verifySavedQuestion(this.questionId, this.pendingSave);
+  protected checkSaveOutcome(): void {
+    if (this.saveStatus() !== 'uncertain' || this.pendingSave === null || this.questionId === null)
+      return;
+    this.verifySavedQuestion(this.questionId, this.pendingSave);
   }
 
-  protected async save(): Promise<void> {
+  protected save(): void {
     if (this.saveBlocked() || this.isLoading() || (this.isEditing && !this.question())) return;
 
     this.clearServerErrors();
@@ -174,7 +189,7 @@ export class QuestionEditorPage implements CanDeactivateAware {
 
     if (
       this.subjectsLoading() ||
-      !this.subjects().some(subject => subject.id === this.form.controls.subjectId.value) ||
+      !this.subjects().some((subject) => subject.id === this.form.controls.subjectId.value) ||
       !this.topics().includes(this.form.controls.topic.value)
     ) {
       this.domainError.set('Choose a topic that belongs to the selected subject.');
@@ -186,19 +201,22 @@ export class QuestionEditorPage implements CanDeactivateAware {
 
     const questionId = this.questionId;
     this.setSaveStatus('saving');
-    try {
-      const response$ = questionId === null
+
+    const response$ =
+      questionId === null
         ? this.api.createQuestion(request)
         : this.api.updateQuestion(questionId, request);
-      const saved = await firstValueFrom(response$.pipe(takeUntilDestroyed(this.destroyRef)), {
-        defaultValue: undefined,
-      });
-      if (saved) this.finishSave(saved);
-    } catch (error: unknown) {
-      if (!this.destroyRef.destroyed) await this.handleSaveError(error, request);
-    } finally {
-      if (this.saveStatus() === 'saving') this.setSaveStatus('idle');
-    }
+    this.requests.run(response$, {
+      next: (saved) => {
+        if (saved) this.finishSave(saved);
+      },
+      error: (error) => {
+        this.handleSaveError(error, request);
+      },
+      finalize: () => {
+        if (this.saveStatus() === 'saving') this.setSaveStatus('idle');
+      },
+    });
   }
 
   protected cancel(): void {
@@ -207,54 +225,39 @@ export class QuestionEditorPage implements CanDeactivateAware {
 
   protected readonly typeLabel = questionTypeLabel;
 
-  private async loadSubjects(): Promise<void> {
+  private loadSubjects(): void {
     this.subjectsLoading.set(true);
-    try {
-      const subjects = await firstValueFrom(
-        this.api.getSubjects().pipe(takeUntilDestroyed(this.destroyRef)),
-        { defaultValue: undefined },
-      );
-      if (subjects) {
-        this.subjects.set(subjects);
-      }
-    } catch (error: unknown) {
-      this.errorMessage.set(
-        getApiErrorMessage(error, 'Unable to load subjects.'),
-      );
-    } finally {
-      this.subjectsLoading.set(false);
-    }
+    this.requests.run(this.api.getSubjects(), {
+      next: (subjects) => this.subjects.set(subjects),
+      error: (error) =>
+        this.errorMessage.set(getApiErrorMessage(error, 'Unable to load subjects.')),
+      finalize: () => this.subjectsLoading.set(false),
+    });
   }
 
-  private async loadQuestion(questionId: number): Promise<void> {
-    if (this.isLoading() || this.saveStatus() === 'saving' || this.saveStatus() === 'checking') return;
+  private loadQuestion(questionId: number): void {
+    if (this.isLoading() || this.saveStatus() === 'saving' || this.saveStatus() === 'checking')
+      return;
     this.isLoading.set(true);
     this.errorMessage.set(null);
-    try {
-      const question = await firstValueFrom(
-        this.api.getQuestion(questionId).pipe(
-          takeUntilDestroyed(this.destroyRef),
-        ),
-        { defaultValue: undefined },
-      );
-      if (!question) {
-        return;
-      }
+    this.requests.run(this.api.getQuestion(questionId), {
+      next: (question) => {
+        if (!question) {
+          return;
+        }
 
-      this.question.set(question);
-      this.initializeForm(question);
-      this.captureInitialFormValue();
-      this.pendingSave = null;
-      this.clearServerErrors();
-      this.domainError.set(null);
-      this.setSaveStatus('idle');
-    } catch (error: unknown) {
-      this.errorMessage.set(
-        getApiErrorMessage(error, 'Unable to load this question.'),
-      );
-    } finally {
-      this.isLoading.set(false);
-    }
+        this.question.set(question);
+        this.initializeForm(question);
+        this.captureInitialFormValue();
+        this.pendingSave = null;
+        this.clearServerErrors();
+        this.domainError.set(null);
+        this.setSaveStatus('idle');
+      },
+      error: (error) =>
+        this.errorMessage.set(getApiErrorMessage(error, 'Unable to load this question.')),
+      finalize: () => this.isLoading.set(false),
+    });
   }
 
   private initializeForm(question: TeacherQuestion): void {
@@ -301,12 +304,17 @@ export class QuestionEditorPage implements CanDeactivateAware {
     this.leaveProtection.reset();
   }
 
-  private async handleSaveError(error: unknown, request: QuestionSaveRequest): Promise<void> {
+  private handleSaveError(error: unknown, request: QuestionSaveRequest): void {
     if (error instanceof ApiError && error.fieldErrors) {
-      this.serverFieldErrors.set(Object.entries(error.fieldErrors).map(([field, message]) => ({ field, message })));
+      this.serverFieldErrors.set(
+        Object.entries(error.fieldErrors).map(([field, message]) => ({ field, message })),
+      );
     }
 
-    if (error instanceof ApiError && (error.code === 'SERVER_ERROR' || error.code === 'SIMULATED_ERROR')) {
+    if (
+      error instanceof ApiError &&
+      (error.code === 'SERVER_ERROR' || error.code === 'SIMULATED_ERROR')
+    ) {
       this.setSaveStatus('retry');
       this.errorMessage.set(error.message + ' The question was not changed. You can try again.');
       return;
@@ -315,10 +323,12 @@ export class QuestionEditorPage implements CanDeactivateAware {
     if (isUncertainApiFailure(error)) {
       if (this.questionId !== null) {
         this.pendingSave = request;
-        await this.verifySavedQuestion(this.questionId, request);
+        this.verifySavedQuestion(this.questionId, request);
       } else {
         this.setSaveStatus('uncertain');
-        this.errorMessage.set('The question may have been created. Return to the question bank and refresh before trying again.');
+        this.errorMessage.set(
+          'The question may have been created. Return to the question bank and refresh before trying again.',
+        );
       }
       return;
     }
@@ -326,39 +336,44 @@ export class QuestionEditorPage implements CanDeactivateAware {
     this.errorMessage.set(getApiErrorMessage(error, 'Unable to save the question.'));
   }
 
-  private async verifySavedQuestion(questionId: number, request: QuestionSaveRequest): Promise<void> {
+  private verifySavedQuestion(questionId: number, request: QuestionSaveRequest): void {
     this.setSaveStatus('checking');
     this.errorMessage.set(null);
-    try {
-      const latest = await firstValueFrom(
-        this.api.getQuestion(questionId).pipe(takeUntilDestroyed(this.destroyRef)),
-        { defaultValue: undefined },
-      );
-      if (!latest) return;
+    this.requests.run(this.api.getQuestion(questionId), {
+      next: (latest) => {
+        if (!latest) return;
 
-      const savedRequest = savedQuestionRequest(latest);
-      if (sameApiPayload(savedQuestionRequest(latest, request), request)) {
-        this.finishSave(latest);
-        return;
-      }
+        const savedRequest = savedQuestionRequest(latest);
+        if (sameApiPayload(savedQuestionRequest(latest, request), request)) {
+          this.finishSave(latest);
+          return;
+        }
 
-      const previous = this.question();
-      if (previous && sameApiPayload(savedRequest, savedQuestionRequest(previous))) {
-        this.pendingSave = null;
-        this.setSaveStatus('retry');
-        this.errorMessage.set('The server confirms the question is unchanged. You can safely retry.');
-      } else {
-        this.pendingSave = null;
-        this.setSaveStatus('conflict');
-        this.errorMessage.set('The question changed on the server. Reload it before saving again.');
-      }
-    } catch {
-      if (this.destroyRef.destroyed) return;
-      this.setSaveStatus('uncertain');
-      this.errorMessage.set('The save could not be verified. Check the save outcome before retrying.');
-    } finally {
-      if (this.saveStatus() === 'checking') this.setSaveStatus('uncertain');
-    }
+        const previous = this.question();
+        if (previous && sameApiPayload(savedRequest, savedQuestionRequest(previous))) {
+          this.pendingSave = null;
+          this.setSaveStatus('retry');
+          this.errorMessage.set(
+            'The server confirms the question is unchanged. You can safely retry.',
+          );
+        } else {
+          this.pendingSave = null;
+          this.setSaveStatus('conflict');
+          this.errorMessage.set(
+            'The question changed on the server. Reload it before saving again.',
+          );
+        }
+      },
+      error: () => {
+        this.setSaveStatus('uncertain');
+        this.errorMessage.set(
+          'The save could not be verified. Check the save outcome before retrying.',
+        );
+      },
+      finalize: () => {
+        if (this.saveStatus() === 'checking') this.setSaveStatus('uncertain');
+      },
+    });
   }
 
   private setSaveStatus(status: QuestionSaveStatus): void {
@@ -389,9 +404,8 @@ export class QuestionEditorPage implements CanDeactivateAware {
   }
 
   private returnToQuestionBank(): void {
-    void this.router.navigate(['/teacher/question-bank'], {
+    this.router.navigate(['/teacher/question-bank'], {
       queryParams: this.listQueryParams,
     });
   }
-
 }

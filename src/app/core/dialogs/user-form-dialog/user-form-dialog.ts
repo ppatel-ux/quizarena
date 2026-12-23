@@ -1,11 +1,12 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { PageRequests } from '../../http/page-requests';
+import { Component, inject, signal } from '@angular/core';
+
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { firstValueFrom } from 'rxjs';
+
 import { AuthUser, UserRole } from '../../models/auth.models';
 import { ApiError } from '../../models/api-error.model';
 import { UserFormData } from '../../models/user-management.model';
@@ -32,9 +33,9 @@ import { UsersApiService } from '../../../features/admin/users/users-api.service
   `,
 })
 export class UserFormDialog {
+  private readonly requests = new PageRequests();
   private readonly api = inject(UsersApiService);
   private readonly ref = inject(MatDialogRef<UserFormDialog, AuthUser>);
-  private readonly destroyRef = inject(DestroyRef);
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly data = inject<UserFormData>(MAT_DIALOG_DATA);
   readonly user = this.data.user;
@@ -69,7 +70,7 @@ export class UserFormDialog {
     ],
   });
 
-  async save() {
+  save() {
     if (this.saving()) return;
     const controls = this.form.controls;
     controls.name.setValue(controls.name.value.trim());
@@ -91,29 +92,29 @@ export class UserFormDialog {
     this.error.set('');
     this.saving.set(true);
     this.ref.disableClose = true;
-    try {
-      const saved = await firstValueFrom(
-        request.pipe(takeUntilDestroyed(this.destroyRef)),
-        { defaultValue: undefined },
-      );
-      if (saved !== undefined && !this.destroyRef.destroyed) this.ref.close(saved);
-    } catch (error) {
-      if (this.destroyRef.destroyed) return;
-      if (error instanceof ApiError) {
-        if (error.code === 'EMAIL_TAKEN') {
-          controls.email.setErrors({ server: 'This email is already in use.' });
-          return;
+    this.requests.run(request, {
+      next: (saved) => {
+        if (saved !== undefined) this.ref.close(saved);
+      },
+      error: (error) => {
+        if (error instanceof ApiError) {
+          if (error.code === 'EMAIL_TAKEN') {
+            controls.email.setErrors({ server: 'This email is already in use.' });
+            return;
+          }
+          for (const [field, message] of Object.entries(error.fieldErrors ?? {})) {
+            this.form.get(field)?.setErrors({ server: message });
+          }
         }
-        for (const [field, message] of Object.entries(error.fieldErrors ?? {})) {
-          this.form.get(field)?.setErrors({ server: message });
-        }
-      }
-      this.error.set(
-        (error instanceof Error && error.message) || 'Unable to save this user. Please try again.',
-      );
-    } finally {
-      this.saving.set(false);
-      this.ref.disableClose = false;
-    }
+        this.error.set(
+          (error instanceof Error && error.message) ||
+            'Unable to save this user. Please try again.',
+        );
+      },
+      finalize: () => {
+        this.saving.set(false);
+        this.ref.disableClose = false;
+      },
+    });
   }
 }

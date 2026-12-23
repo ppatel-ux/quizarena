@@ -1,8 +1,26 @@
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  Observable,
+  merge,
+  filter,
+  map,
+  startWith,
+  distinctUntilChanged,
+  tap,
+  switchMap,
+  of,
+  finalize,
+  shareReplay,
+  EMPTY,
+  catchError,
+} from 'rxjs';
+
+import { PageRequests } from '../../../../core/http/page-requests';
 import { closeDialogOnDestroy } from '../../../../core/dialogs/page-dialog';
 import { isRecord, parsePositiveInteger } from '../../../../core/models/api-validation';
 import { DatePipe, DOCUMENT } from '@angular/common';
 import { Component, DestroyRef, inject } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -14,29 +32,12 @@ import {
   Router,
   RouterLink,
 } from '@angular/router';
-import {
-  catchError,
-  distinctUntilChanged,
-  EMPTY,
-  filter,
-  firstValueFrom,
-  from,
-  map,
-  merge,
-  Observable,
-  of,
-  startWith,
-  switchMap,
-  tap,
-} from 'rxjs';
 
 import { ApiError } from '../../../../core/models/api-error.model';
 import { AuthService } from '../../../../core/auth/auth.service';
 import type { CanDeactivateAware } from '../../../../core/models/routing.model';
 import { QuestionRenderer } from '../question-renderer/question-renderer';
-import {
-  AttemptLeaveDialog,
-} from '../../../../core/dialogs/attempt-leave-dialog/attempt-leave-dialog';
+import { AttemptLeaveDialog } from '../../../../core/dialogs/attempt-leave-dialog/attempt-leave-dialog';
 import { AttemptRecoveryService } from '../attempt-recovery/attempt-recovery.service';
 import { AttemptRecoveryStorageService } from '../attempt-recovery/attempt-recovery-storage.service';
 import { AttemptSubmissionService } from '../attempt-submission.service';
@@ -88,6 +89,7 @@ import { StudentExamAttemptApiService } from '../student-exam-attempt-api.servic
   styleUrl: './exam-attempt-page.scss',
 })
 export class ExamAttemptPage implements CanDeactivateAware {
+  private readonly requests = new PageRequests();
   protected readonly attemptState = inject(AttemptStateService);
   protected readonly recovery = inject(AttemptRecoveryService);
   protected readonly submission = inject(AttemptSubmissionService);
@@ -101,21 +103,18 @@ export class ExamAttemptPage implements CanDeactivateAware {
   private readonly dialog = inject(MatDialog);
   private readonly examTimer = inject(ExamTimerService);
   private pendingNavigationContext = this.readNavigationContext();
-  private pendingLeaveDecision: Promise<boolean> | null = null;
+  private pendingLeaveDecision: Observable<boolean> | null = null;
   private beforeUnloadRegistered = false;
   private readonly beforeUnloadHandler = (event: BeforeUnloadEvent): void => {
     if (!this.shouldProtectBrowserExit()) {
       return;
     }
     event.preventDefault();
-    event.returnValue = ''; 
+    event.returnValue = '';
   };
 
   constructor() {
-    merge(
-      this.attemptState.recoveryChanges$,
-      this.attemptState.lifecycleEvents$,
-    )
+    merge(this.attemptState.recoveryChanges$, this.attemptState.lifecycleEvents$)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.updateBeforeUnloadListener());
 
@@ -148,23 +147,22 @@ export class ExamAttemptPage implements CanDeactivateAware {
       .subscribe();
   }
 
-  protected async retryInitialization(): Promise<void> {
+  protected retryInitialization(): void {
     this.resetForInitialization();
-    await firstValueFrom(
+    this.requests.run(
       this.initializeAttempt({
         ...this.readAttemptRoute(),
         navigationResponse: null,
-      }).pipe(takeUntilDestroyed(this.destroyRef)),
-      { defaultValue: undefined },
+      }),
     );
   }
 
   protected retryRecoveryVerification(): void {
-    void this.recovery.retryVerification();
+    this.requests.run(this.recovery.retryVerification());
   }
 
   protected submitAttempt(): void {
-    void this.submission.submit();
+    this.submission.submit();
   }
 
   private resetForInitialization(): void {
@@ -183,15 +181,14 @@ export class ExamAttemptPage implements CanDeactivateAware {
     this.submission.navigateToResult();
   }
 
-  canDeactivate(): Promise<boolean> {
+  canDeactivate(): Observable<boolean> {
     const isSubmitted = this.attemptState.status() === 'submitted';
     if (
       !this.auth.currentUser() ||
       isSubmitted ||
-      (this.attemptState.status() !== 'in-progress' &&
-        !this.submission.isBusy())
+      (this.attemptState.status() !== 'in-progress' && !this.submission.isBusy())
     ) {
-      return Promise.resolve(true);
+      return of(true);
     }
 
     if (this.pendingLeaveDecision) {
@@ -202,23 +199,26 @@ export class ExamAttemptPage implements CanDeactivateAware {
       pendingChanges: this.attemptState.hasPendingAnswerChanges(),
       submissionUnconfirmed: this.submission.isBusy(),
     };
-    const dialogRef = closeDialogOnDestroy(this.dialog.open<
-      AttemptLeaveDialog,
-      AttemptLeaveDialogData,
-      AttemptLeaveDialogResult
-    >(AttemptLeaveDialog, {
-      data,
-      ariaLabelledBy: 'attempt-leave-title',
-      role: 'alertdialog',
-      autoFocus: 'first-tabbable',
-    }), this.destroyRef);
+    const dialogRef = closeDialogOnDestroy(
+      this.dialog.open<AttemptLeaveDialog, AttemptLeaveDialogData, AttemptLeaveDialogResult>(
+        AttemptLeaveDialog,
+        {
+          data,
+          ariaLabelledBy: 'attempt-leave-title',
+          role: 'alertdialog',
+          autoFocus: 'first-tabbable',
+        },
+      ),
+      this.destroyRef,
+    );
 
-    this.pendingLeaveDecision = firstValueFrom(
-      dialogRef.afterClosed().pipe(map((result) => result === 'leave')),
-      { defaultValue: false },
-    ).finally(() => {
-      this.pendingLeaveDecision = null;
-    });
+    this.pendingLeaveDecision = dialogRef.afterClosed().pipe(
+      map((result) => result === 'leave'),
+      finalize(() => {
+        this.pendingLeaveDecision = null;
+      }),
+      shareReplay({ bufferSize: 1, refCount: false }),
+    );
     return this.pendingLeaveDecision;
   }
 
@@ -295,8 +295,8 @@ export class ExamAttemptPage implements CanDeactivateAware {
         ? of(navigationResponse)
         : this.api.getAttempt(attemptId).pipe(map(parseStudentAttemptResponse));
 
-        // we have used switch map here because we want to cancel any previous request if a new one comes in, and only care about the latest one.
-        //  This is important in case the user navigates to a different attempt before the previous one has finished loading.
+    // we have used switch map here because we want to cancel any previous request if a new one comes in, and only care about the latest one.
+    //  This is important in case the user navigates to a different attempt before the previous one has finished loading.
     return response$.pipe(
       switchMap((response) => {
         if (!response) {
@@ -304,7 +304,9 @@ export class ExamAttemptPage implements CanDeactivateAware {
           return EMPTY;
         }
         if (response.id !== attemptId || response.examId !== examId) {
-          this.attemptState.failInitialization('The requested attempt does not belong to this exam.');
+          this.attemptState.failInitialization(
+            'The requested attempt does not belong to this exam.',
+          );
           return EMPTY;
         }
 
@@ -315,7 +317,7 @@ export class ExamAttemptPage implements CanDeactivateAware {
           return of(response);
         }
 
-        return from(this.recovery.initialize(userId, response.id)).pipe( 
+        return this.recovery.initialize(userId, response.id).pipe(
           //retrieves any locally saved answers from IndexedDB using the student ID and attempt ID.
           tap(() => {
             this.submission.activate(response.id); // activates the submission service for the current attempt, allowing the student to submit their answers.
@@ -325,7 +327,7 @@ export class ExamAttemptPage implements CanDeactivateAware {
         );
       }),
       catchError((error: unknown) => {
-        this.attemptState.failInitialization(this.getInitializationError(error)); 
+        this.attemptState.failInitialization(this.getInitializationError(error));
         // if an error occurs during the initialization process, it sets the initialization error state with a user-friendly message based on the type of error encountered.
         return EMPTY;
       }),

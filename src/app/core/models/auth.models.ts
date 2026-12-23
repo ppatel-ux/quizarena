@@ -1,7 +1,9 @@
+import { isDateString, isRecord } from './api-validation';
+
 export enum UserRole {
   Admin = 'admin',
   Teacher = 'teacher',
-  Student = 'student'
+  Student = 'student',
 }
 
 export interface AuthUser {
@@ -21,7 +23,6 @@ export interface LoginRequest {
 }
 
 export interface LoginResponse extends StoredSession {
-  tokenType: 'Bearer';
   user: AuthUser;
 }
 
@@ -30,15 +31,14 @@ export interface StoredSession {
   expiresAt: string;
 }
 
-export type SessionReadResult =
-  | { status: 'found'; session: StoredSession }
-  | { status: 'missing' }
-  | { status: 'invalid' }
-  | { status: 'error'; message: string };
-
-export type SessionStorageResult =
-  | { success: true }
-  | { success: false; message: string };
+export function isStoredSession(value: unknown): value is StoredSession {
+  return (
+    isRecord(value) &&
+    typeof value['accessToken'] === 'string' &&
+    value['accessToken'].trim().length > 0 &&
+    isDateString(value['expiresAt'])
+  );
+}
 
 export type SessionInvalidationReason =
   | 'manual-logout' // intentional logout
@@ -52,11 +52,6 @@ export type RejectedSessionReason = Exclude<
   SessionInvalidationReason,
   'manual-logout' | 'local-expiration'
 >;
-
-export interface SessionInvalidationEvent {
-  readonly reason: SessionInvalidationReason;
-  readonly storageCleared: boolean;
-}
 
 export type AuthState =
   | { status: 'initializing' }

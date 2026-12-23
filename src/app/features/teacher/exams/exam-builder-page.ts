@@ -1,8 +1,24 @@
+import {
+  debounceTime,
+  map,
+  distinctUntilChanged,
+  Observable,
+  catchError,
+  EMPTY,
+  switchMap,
+  Subject,
+  finalize,
+  tap,
+} from 'rxjs';
+import { waitUntil } from '../../../core/services/deadline';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+
+import { PageRequests } from '../../../core/http/page-requests';
 import { closeDialogOnDestroy } from '../../../core/dialogs/page-dialog';
 import { TitleCasePipe } from '@angular/common';
 import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -12,19 +28,16 @@ import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatSelectModule } from '@angular/material/select';
 import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
-import {
-  debounceTime,
-  distinctUntilChanged,
-  firstValueFrom,
-  map,
-} from 'rxjs';
 
 import type { CanDeactivateAware } from '../../../core/models/routing.model';
-import {
-  ConfirmationDialog,
-} from '../../../core/dialogs/confirmation-dialog';
+import { ConfirmationDialog } from '../../../core/dialogs/confirmation-dialog';
 import type { ConfirmationDialogData } from '../../../core/models/confirmation-dialog.model';
-import { ApiError, ApiFieldError, getApiErrorMessage, isUncertainApiFailure } from '../../../core/models/api-error.model';
+import {
+  ApiError,
+  ApiFieldError,
+  getApiErrorMessage,
+  isUncertainApiFailure,
+} from '../../../core/models/api-error.model';
 import { queryParamsEqual } from '../../../core/routing/query-params';
 import { parsePositiveInteger, sameApiPayload } from '../../../core/models/api-validation';
 import { UnsavedChangesProtectionService } from '../routing/unsaved-changes-protection.service';
@@ -106,6 +119,7 @@ function questionInfo(question: TeacherQuestion): ExamQuestionInfo {
   styleUrl: './exam-builder-page.scss',
 })
 export class ExamBuilderPage implements CanDeactivateAware {
+  private readonly requests = new PageRequests();
   private readonly examsApi = inject(TeacherExamsApiService);
   private readonly questionsApi = inject(QuestionBankApiService);
   private readonly route = inject(ActivatedRoute);
@@ -113,14 +127,15 @@ export class ExamBuilderPage implements CanDeactivateAware {
   private readonly destroyRef = inject(DestroyRef);
   private readonly dialog = inject(MatDialog);
   private readonly leaveProtection = inject(UnsavedChangesProtectionService);
-  private pickerRequestVersion = 0;
+  private readonly pickerRequests = new Subject<QuestionListQuery>();
 
   protected readonly form = createExamForm();
 
   protected readonly difficultyOptions = QUESTION_DIFFICULTIES;
   protected readonly typeOptions = QUESTION_TYPES;
   protected readonly pageSizes = PICKER_PAGE_SIZES;
-  protected readonly localTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'local time';
+  protected readonly localTimeZone =
+    Intl.DateTimeFormat().resolvedOptions().timeZone || 'local time';
 
   protected readonly pickerSearchControl = new FormControl('', { nonNullable: true });
   protected readonly pickerSubjectControl = new FormControl<number | null>(null);
@@ -129,7 +144,9 @@ export class ExamBuilderPage implements CanDeactivateAware {
   protected readonly pickerTypeControl = new FormControl<QuestionType | null>(null);
 
   protected readonly isEditing = this.route.snapshot.paramMap.has('examId');
-  protected readonly examId = signal(parsePositiveInteger(this.route.snapshot.paramMap.get('examId')));
+  protected readonly examId = signal(
+    parsePositiveInteger(this.route.snapshot.paramMap.get('examId')),
+  );
   protected readonly exam = signal<TeacherExamDetail | null>(null);
   protected readonly classes = signal<readonly TeacherExamDetail['classes'][number][]>([]);
   protected readonly subjects = signal<readonly QuestionSubject[]>([]);
@@ -167,8 +184,8 @@ export class ExamBuilderPage implements CanDeactivateAware {
     const status = this.saveStatus();
     return status !== 'idle' && status !== 'retry-save' && status !== 'retry-publish';
   });
-  protected readonly hasUnsavedChanges = computed(() =>
-    this.saveBlocked() || JSON.stringify(this.formValue()) !== this.initialFormValue,
+  protected readonly hasUnsavedChanges = computed(
+    () => this.saveBlocked() || JSON.stringify(this.formValue()) !== this.initialFormValue,
   );
   protected readonly publishReadiness = computed(() => {
     this.formValue();
@@ -178,12 +195,20 @@ export class ExamBuilderPage implements CanDeactivateAware {
   protected readonly listQueryParams: Params = { ...this.route.snapshot.queryParams };
 
   constructor() {
+    // Changing filters cancels the previous list request.
+    this.pickerRequests
+      .pipe(
+        switchMap((query) => this.loadPickerQuestions(query)),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+
     const examId = this.examId();
     if (this.isEditing) {
       if (examId === null) {
         this.errorMessage.set('The exam ID is invalid.');
       } else {
-        void this.loadExam(examId);
+        this.loadExam(examId);
       }
     }
 
@@ -198,25 +223,19 @@ export class ExamBuilderPage implements CanDeactivateAware {
       this.hasUnsavedChanges();
       this.leaveProtection.syncBeforeUnload();
     });
-    effect((onCleanup) => {
-      const exam = this.exam();
-      this.closingTimeLocked.set(false);
-      if (exam?.status !== 'published' || !exam.closesAt) return;
+    toObservable(this.exam)
+      .pipe(
+        switchMap((exam) => {
+          this.closingTimeLocked.set(false);
+          if (exam?.status !== 'published' || !exam.closesAt) return EMPTY;
+          const deadline = exam.state === 'closed' ? 0 : Date.parse(exam.closesAt);
+          return waitUntil(deadline).pipe(map(() => exam));
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe((exam) => this.lockClosingTime(exam));
 
-      const closesAt = Date.parse(exam.closesAt);
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const checkClosingTime = () => {
-        if (this.hasExamClosed(exam)) {
-          this.lockClosingTime(exam);
-        } else {
-          timer = setTimeout(checkClosingTime, Math.min(closesAt - Date.now(), 2_147_483_647));
-        }
-      };
-      checkClosingTime();
-      onCleanup(() => clearTimeout(timer));
-    });
-
-    this.form.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+    this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
       this.formValue.set(this.form.getRawValue());
       this.domainError.set(null);
       if (this.fieldErrors().length > 0) {
@@ -230,32 +249,32 @@ export class ExamBuilderPage implements CanDeactivateAware {
         debounceTime(350),
         map((value) => value.trim()),
         distinctUntilChanged(),
-        takeUntilDestroyed(this.destroyRef),
+        takeUntilDestroyed(),
       )
       .subscribe((q) => this.updatePickerQuery({ q, page: 1 }));
     this.pickerSubjectControl.valueChanges
-      .pipe(distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
+      .pipe(distinctUntilChanged(), takeUntilDestroyed())
       .subscribe((subjectId) => {
         this.pickerTopicControl.setValue('', { emitEvent: false });
         this.updatePickerQuery({ subjectId, topic: '', page: 1 });
       });
     this.pickerTopicControl.valueChanges
-      .pipe(distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
+      .pipe(distinctUntilChanged(), takeUntilDestroyed())
       .subscribe((topic) => this.updatePickerQuery({ topic, page: 1 }));
     this.pickerDifficultyControl.valueChanges
-      .pipe(distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
+      .pipe(distinctUntilChanged(), takeUntilDestroyed())
       .subscribe((difficulty) => this.updatePickerQuery({ difficulty, page: 1 }));
     this.pickerTypeControl.valueChanges
-      .pipe(distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
+      .pipe(distinctUntilChanged(), takeUntilDestroyed())
       .subscribe((type) => this.updatePickerQuery({ type, page: 1 }));
 
     this.loadClasses();
     this.loadSubjects();
-    void this.loadPickerQuestions(DEFAULT_PICKER_QUERY);
+    this.pickerRequests.next(DEFAULT_PICKER_QUERY);
     this.captureInitialFormValue();
   }
 
-  canDeactivate(): boolean | Promise<boolean> {
+  canDeactivate(): boolean | Observable<boolean> {
     return this.leaveProtection.canDeactivate();
   }
 
@@ -275,7 +294,7 @@ export class ExamBuilderPage implements CanDeactivateAware {
   }
 
   protected retryQuestions(): void {
-    void this.loadPickerQuestions(this.pickerQuery());
+    this.pickerRequests.next(this.pickerQuery());
   }
 
   protected onPickerPage(event: PageEvent): void {
@@ -285,12 +304,16 @@ export class ExamBuilderPage implements CanDeactivateAware {
   protected readonly questionTypeLabel = questionTypeLabel;
 
   protected className(classId: number): string {
-    return this.classes().find((teacherClass) => teacherClass.id === classId)?.name ?? `Class ${classId}`;
+    return (
+      this.classes().find((teacherClass) => teacherClass.id === classId)?.name ?? `Class ${classId}`
+    );
   }
 
   protected assignedClasses(): string {
     const classIds = this.form.controls.classIds.value;
-    return classIds.length ? classIds.map((classId) => this.className(classId)).join(', ') : 'No classes';
+    return classIds.length
+      ? classIds.map((classId) => this.className(classId)).join(', ')
+      : 'No classes';
   }
 
   protected questionInfo(id: number): ExamQuestionInfo | null {
@@ -307,7 +330,7 @@ export class ExamBuilderPage implements CanDeactivateAware {
     // If the exam is published or saving is blocked, do not allow adding questions.
     if (
       this.isPublished() ||
-      this.saveBlocked() || 
+      this.saveBlocked() ||
       question.status !== 'active' ||
       this.isQuestionSelected(question.id) ||
       this.selectedQuestions.length >= MAX_EXAM_QUESTIONS
@@ -345,10 +368,10 @@ export class ExamBuilderPage implements CanDeactivateAware {
   }
 
   protected saveDraft(): void {
-    this.persistCurrentDraft(false);
+    this.saveCurrentExam(false);
   }
 
-  protected async publish(): Promise<void> {
+  protected publish(): void {
     if (!this.canSave() || this.isPublished()) return;
     this.form.markAllAsTouched();
     if (!this.validatePublication()) return;
@@ -365,7 +388,7 @@ export class ExamBuilderPage implements CanDeactivateAware {
 
     const previousStatus = this.saveStatus();
     this.setSaveStatus('confirming');
-    const confirmed = await firstValueFrom(
+    this.requests.run(
       closeDialogOnDestroy(
         this.dialog.open<ConfirmationDialog, ConfirmationDialogData, boolean>(ConfirmationDialog, {
           data: {
@@ -376,15 +399,18 @@ export class ExamBuilderPage implements CanDeactivateAware {
           ariaLabelledBy: 'confirmation-dialog-title',
           autoFocus: 'dialog',
           maxWidth: 'min(480px, calc(100vw - 32px))',
-        }), this.destroyRef,
-      ).afterClosed()
-        .pipe(takeUntilDestroyed(this.destroyRef)),
-      { defaultValue: undefined },
+        }),
+        this.destroyRef,
+      ).afterClosed(),
+      {
+        next: (confirmed) => {
+          this.setSaveStatus(previousStatus);
+          if (confirmed) {
+            this.saveCurrentExam(true);
+          }
+        },
+      },
     );
-    this.setSaveStatus(previousStatus);
-    if (confirmed) {
-      void this.persistCurrentDraft(true);
-    }
   }
 
   private canSave(): boolean {
@@ -401,7 +427,7 @@ export class ExamBuilderPage implements CanDeactivateAware {
     return false;
   }
 
-  private async persistCurrentDraft(publishAfterSave: boolean): Promise<void> {
+  private saveCurrentExam(publishAfterSave: boolean): void {
     if (!this.canSave()) return;
     this.clearServerErrors();
     this.form.markAllAsTouched();
@@ -426,74 +452,70 @@ export class ExamBuilderPage implements CanDeactivateAware {
 
     const saveRequest = this.formSaveRequest();
     if (!saveRequest) {
-      if (!this.domainError()) this.domainError.set('Enter valid opening and closing times before saving.');
+      if (!this.domainError())
+        this.domainError.set('Enter valid opening and closing times before saving.');
       return;
     }
 
     this.setSaveStatus('saving');
     this.errorMessage.set(null);
+    this.requests.run(this.saveExamRequest(saveRequest), {
+      next: (saved) => {
+        if (publishAfterSave) {
+          this.publishSavedDraft(saved, saveRequest);
+        } else {
+          this.finishSave(saved);
+        }
+      },
+      error: (error) => this.handleSaveError(error, saveRequest, publishAfterSave),
+      finalize: () => {
+        if (this.saveStatus() === 'saving') this.setSaveStatus('idle');
+      },
+    });
+  }
+
+  private saveExamRequest(saveRequest: ExamSaveRequest) {
     const examId = this.examId();
     const request$ =
       examId === null
         ? this.examsApi.createExam(saveRequest)
         : this.examsApi.updateExam(examId, saveRequest);
 
-    try {
-      const current = this.exam();
-      if (current?.status === 'published' && saveRequest.closesAt !== current.closesAt) {
-        let latest: TeacherExamDetail | undefined;
-        try {
-          latest = await firstValueFrom(
-            this.examsApi.getExam(current.id).pipe(takeUntilDestroyed(this.destroyRef)),
-            { defaultValue: undefined },
-          );
-        } catch {
-          if (!this.destroyRef.destroyed) this.errorMessage.set('Could not verify whether the exam is still open. Try again.');
-          return;
-        }
-        if (!latest) return;
+    const current = this.exam();
+
+    if (current?.status !== 'published' || saveRequest.closesAt === current.closesAt)
+      return request$;
+    return this.examsApi.getExam(current.id).pipe(
+      catchError(() => {
+        this.errorMessage.set('Could not verify whether the exam is still open. Try again.');
+        return EMPTY;
+      }),
+      switchMap((latest) => {
         if (this.hasExamClosed(latest)) {
           this.exam.set(latest);
           this.lockClosingTime(latest);
           this.domainError.set('The exam has closed. Its closing time cannot be changed.');
-          return;
+          return EMPTY;
         }
         if (latest.closesAt !== current.closesAt) {
           this.setSaveStatus('conflict');
-          return;
+          return EMPTY;
         }
-      }
-
-      const saved = await firstValueFrom(
-        request$.pipe(takeUntilDestroyed(this.destroyRef)),
-        { defaultValue: undefined },
-      );
-      if (!saved) {
-        return;
-      }
-
-      if (publishAfterSave) {
-        await this.publishSavedDraft(saved, saveRequest);
-      } else {
-        this.finishSave(saved);
-      }
-    } catch (error: unknown) {
-      if (!this.destroyRef.destroyed) await this.handleSaveError(error, saveRequest, publishAfterSave);
-    } finally {
-      if (this.saveStatus() === 'saving') this.setSaveStatus('idle');
-    }
+        return request$;
+      }),
+    );
   }
 
   protected retrySave(): void {
     if (this.saveStatus() === 'retry-publish') {
       const examId = this.examId();
       if (this.hasUnsavedChanges()) {
-        void this.persistCurrentDraft(true);
+        this.saveCurrentExam(true);
       } else if (examId !== null) {
-        void this.publishPersistedExam(examId);
+        this.publishDraftById(examId);
       }
     } else if (this.saveStatus() === 'retry-save') {
-      void this.persistCurrentDraft(this.pendingSaveForPublish);
+      this.saveCurrentExam(this.pendingSaveForPublish);
     }
   }
 
@@ -501,9 +523,9 @@ export class ExamBuilderPage implements CanDeactivateAware {
     const examId = this.examId();
     if (examId === null) return;
     if (this.saveStatus() === 'uncertain-publish') {
-      void this.verifyPublication(examId, this.publishFailureCause);
+      this.verifyPublication(examId, this.publishFailureCause);
     } else if (this.saveStatus() === 'uncertain-save' && this.pendingSave) {
-      void this.verifySavedExam(examId, this.pendingSave, this.pendingSaveForPublish);
+      this.verifySavedExam(examId, this.pendingSave, this.pendingSaveForPublish);
     }
   }
 
@@ -514,27 +536,20 @@ export class ExamBuilderPage implements CanDeactivateAware {
   private pendingSave: ExamSaveRequest | null = null;
   private publishFailureCause: unknown | null = null;
 
-  private async loadExam(examId: number): Promise<void> {
+  private loadExam(examId: number): void {
     if (this.isLoading()) return;
     this.isLoading.set(true);
     this.errorMessage.set(null);
-    try {
-      const exam = await firstValueFrom(
-        this.examsApi.getExam(examId).pipe(
-          takeUntilDestroyed(this.destroyRef),
-        ),
-        { defaultValue: undefined },
-      );
-      if (exam) {
-        this.acceptExam(exam);
-      }
-    } catch (error: unknown) {
-      this.errorMessage.set(
-        getApiErrorMessage(error, 'Unable to load this exam.'),
-      );
-    } finally {
-      this.isLoading.set(false);
-    }
+    this.requests.run(this.examsApi.getExam(examId), {
+      next: (exam) => {
+        if (exam) {
+          this.acceptExam(exam);
+        }
+      },
+      error: (error) =>
+        this.errorMessage.set(getApiErrorMessage(error, 'Unable to load this exam.')),
+      finalize: () => this.isLoading.set(false),
+    });
   }
 
   private acceptExam(exam: TeacherExamDetail): void {
@@ -543,7 +558,7 @@ export class ExamBuilderPage implements CanDeactivateAware {
     const questionDetails = new Map<number, ExamQuestionInfo>();
     for (const item of exam.questions) {
       this.form.controls.questions.push(createSelection(item.questionId, item.marks), {
-        emitEvent: false, 
+        emitEvent: false,
       });
       if (item.question) {
         questionDetails.set(item.questionId, item.question);
@@ -576,8 +591,8 @@ export class ExamBuilderPage implements CanDeactivateAware {
       this.disablePublishedFields();
     }
     this.form.markAsPristine();
-    this.form.updateValueAndValidity({ emitEvent: false }); 
-    this.captureInitialFormValue(); 
+    this.form.updateValueAndValidity({ emitEvent: false });
+    this.captureInitialFormValue();
     this.leaveProtection.reset();
     this.resetSaveState();
     this.clearServerErrors();
@@ -597,8 +612,9 @@ export class ExamBuilderPage implements CanDeactivateAware {
   }
 
   private hasExamClosed(exam: TeacherExamDetail): boolean {
-    return exam.status === 'published' && (
-      exam.state === 'closed' || (!!exam.closesAt && Date.parse(exam.closesAt) <= Date.now())
+    return (
+      exam.status === 'published' &&
+      (exam.state === 'closed' || (!!exam.closesAt && Date.parse(exam.closesAt) <= Date.now()))
     );
   }
 
@@ -614,48 +630,25 @@ export class ExamBuilderPage implements CanDeactivateAware {
     control.disable({ emitEvent: false });
   }
 
-  private async loadClasses(): Promise<void> {
+  private loadClasses(): void {
     this.isLoadingClasses.set(true);
     this.classesError.set(null);
-    try {
-      const response = await firstValueFrom(
-        this.examsApi.getClasses().pipe(
-          takeUntilDestroyed(this.destroyRef),
-        ),
-        { defaultValue: undefined },
-      );
-      if (response) {
-        this.classes.set(response.data);
-      }
-    } catch (error: unknown) {
-      this.classesError.set(
-        getApiErrorMessage(error, 'Unable to load classes.'),
-      );
-    } finally {
-      this.isLoadingClasses.set(false);
-    }
+    this.requests.run(this.examsApi.getClasses(), {
+      next: (response) => this.classes.set(response.data),
+      error: (error) => this.classesError.set(getApiErrorMessage(error, 'Unable to load classes.')),
+      finalize: () => this.isLoadingClasses.set(false),
+    });
   }
 
-  private async loadSubjects(): Promise<void> {
+  private loadSubjects(): void {
     this.isLoadingSubjects.set(true);
     this.subjectsError.set(null);
-    try {
-      const subjects = await firstValueFrom(
-        this.questionsApi.getSubjects().pipe(
-          takeUntilDestroyed(this.destroyRef),
-        ),
-        { defaultValue: undefined },
-      );
-      if (subjects) {
-        this.subjects.set(subjects);
-      }
-    } catch (error: unknown) {
-      this.subjectsError.set(
-        getApiErrorMessage(error, 'Unable to load subjects.'),
-      );
-    } finally {
-      this.isLoadingSubjects.set(false);
-    }
+    this.requests.run(this.questionsApi.getSubjects(), {
+      next: (subjects) => this.subjects.set(subjects),
+      error: (error) =>
+        this.subjectsError.set(getApiErrorMessage(error, 'Unable to load subjects.')),
+      finalize: () => this.isLoadingSubjects.set(false),
+    });
   }
 
   private updatePickerQuery(update: Partial<QuestionListQuery>): void {
@@ -669,49 +662,36 @@ export class ExamBuilderPage implements CanDeactivateAware {
     this.pickerTopicControl.setValue(query.topic, { emitEvent: false });
     this.pickerDifficultyControl.setValue(query.difficulty, { emitEvent: false });
     this.pickerTypeControl.setValue(query.type, { emitEvent: false });
-    void this.loadPickerQuestions(query);
+    this.pickerRequests.next(query);
   }
 
-  private async loadPickerQuestions(query: QuestionListQuery): Promise<void> {
-    const requestVersion = ++this.pickerRequestVersion;
+  private loadPickerQuestions(query: QuestionListQuery) {
     this.isLoadingQuestions.set(true);
     this.pickerError.set(null);
 
-    try {
-      const response = await firstValueFrom(
-        this.questionsApi.getQuestions(query).pipe(
-          takeUntilDestroyed(this.destroyRef),
-        ),
-      );
-      if (requestVersion !== this.pickerRequestVersion) {
-        return;
-      }
-      if (response.meta.page > response.meta.totalPages) {
-        this.updatePickerQuery({ page: response.meta.totalPages });
-        return;
-      }
+    return this.questionsApi.getQuestions(query).pipe(
+      tap((response) => {
+        if (response.meta.page > response.meta.totalPages) {
+          this.updatePickerQuery({ page: response.meta.totalPages });
+          return;
+        }
 
-      this.availableQuestions.set(response.data);
-      this.pickerMeta.set(response.meta);
-      const details = new Map(this._questionDetails());
-      for (const question of response.data) {
-        details.set(question.id, questionInfo(question));
-      }
-      this._questionDetails.set(details);
-    } catch (error: unknown) {
-      if (requestVersion !== this.pickerRequestVersion) {
-        return;
-      }
-      this.pickerError.set(
-        getApiErrorMessage(error, 'Unable to load available questions.'),
-      );
-      this.availableQuestions.set([]);
-      this.pickerMeta.set(null);
-    } finally {
-      if (requestVersion === this.pickerRequestVersion) {
-        this.isLoadingQuestions.set(false);
-      }
-    }
+        this.availableQuestions.set(response.data);
+        this.pickerMeta.set(response.meta);
+        const details = new Map(this._questionDetails());
+        for (const question of response.data) {
+          details.set(question.id, questionInfo(question));
+        }
+        this._questionDetails.set(details);
+      }),
+      catchError((error: unknown) => {
+        this.pickerError.set(getApiErrorMessage(error, 'Unable to load available questions.'));
+        this.availableQuestions.set([]);
+        this.pickerMeta.set(null);
+        return EMPTY;
+      }),
+      finalize(() => this.isLoadingQuestions.set(false)),
+    );
   }
 
   private cacheQuestion(question: ExamQuestionInfo): void {
@@ -725,8 +705,11 @@ export class ExamBuilderPage implements CanDeactivateAware {
   private formSaveRequest(): ExamSaveRequest | null {
     const values = this.form.getRawValue();
     const current = this.exam();
-    if (current?.status === 'published' && current.closesAt &&
-      (this.closingTimeLocked() || this.hasExamClosed(current))) {
+    if (
+      current?.status === 'published' &&
+      current.closesAt &&
+      (this.closingTimeLocked() || this.hasExamClosed(current))
+    ) {
       const changed = values.closesAt !== toLocalDateTime(current.closesAt);
       this.lockClosingTime(current);
       if (changed) return null;
@@ -746,10 +729,7 @@ export class ExamBuilderPage implements CanDeactivateAware {
       if (!current || !closesAt) {
         return null;
       }
-      if (
-        closesAt !== current.closesAt &&
-        new Date(closesAt).getTime() <= Date.now()
-      ) {
+      if (closesAt !== current.closesAt && new Date(closesAt).getTime() <= Date.now()) {
         this.domainError.set('A changed closing time must be in the future.');
         return null;
       }
@@ -766,7 +746,7 @@ export class ExamBuilderPage implements CanDeactivateAware {
       negativeMarking: {
         enabled: values.settings.negativeMarking.enabled,
         deduction: values.settings.negativeMarking.enabled
-          ? values.settings.negativeMarking.deduction ?? 0
+          ? (values.settings.negativeMarking.deduction ?? 0)
           : 0,
       },
     };
@@ -787,32 +767,36 @@ export class ExamBuilderPage implements CanDeactivateAware {
     };
   }
 
-  private async publishSavedDraft(saved: TeacherExamDetail, request: ExamSaveRequest): Promise<void> {
+  private publishSavedDraft(saved: TeacherExamDetail, request: ExamSaveRequest): void {
     this.examId.set(saved.id);
     if (saved.status === 'published') {
       this.acceptExam(saved);
-      await this.verifyPublication(saved.id, null);
+      this.verifyPublication(saved.id, null);
       return;
     }
 
     if (!sameApiPayload(savedDraftRequest(saved), request)) {
       this.exam.set(saved);
       this.setSaveStatus('conflict');
-      this.errorMessage.set('The saved exam differs from the configuration you confirmed. Review the saved draft before publishing.');
+      this.errorMessage.set(
+        'The saved exam differs from the configuration you confirmed. Review the saved draft before publishing.',
+      );
       return;
     }
 
     this.acceptExam(saved);
-    await this.publishPersistedExam(saved.id);
+    this.publishDraftById(saved.id);
   }
 
-  private async publishPersistedExam(examId: number): Promise<void> {
+  private publishDraftById(examId: number): void {
     if (this.saveBlocked() || this.isLoading()) return;
 
     const exam = this.exam();
     if (!exam || exam.id !== examId || exam.status !== 'draft') {
       this.setSaveStatus('uncertain-publish');
-      this.errorMessage.set('The current server exam is not a confirmed draft. Check its status before publishing.');
+      this.errorMessage.set(
+        'The current server exam is not a confirmed draft. Check its status before publishing.',
+      );
       return;
     }
 
@@ -821,73 +805,94 @@ export class ExamBuilderPage implements CanDeactivateAware {
     this.publishFailureCause = null;
     this.setSaveStatus('publishing');
     this.errorMessage.set(null);
-    try {
-      const published = await firstValueFrom(
-        this.examsApi.publishExam(examId).pipe(takeUntilDestroyed(this.destroyRef)),
-        { defaultValue: undefined },
-      );
-      if (!published) return;
-      const cause = published.status === 'published' ? null : new Error('The server did not confirm the publication.');
-      await this.verifyPublication(examId, cause);
-    } catch (error: unknown) {
-      if (!this.destroyRef.destroyed) await this.verifyPublication(examId, error);
-    } finally {
-      if (this.saveStatus() === 'publishing') this.setSaveStatus('idle');
-    }
+    this.requests.run(this.examsApi.publishExam(examId), {
+      next: (published) => {
+        if (!published) return;
+        const cause =
+          published.status === 'published'
+            ? null
+            : new Error('The server did not confirm the publication.');
+        this.verifyPublication(examId, cause);
+      },
+      error: (error) => {
+        this.verifyPublication(examId, error);
+      },
+      finalize: () => {
+        if (this.saveStatus() === 'publishing') this.setSaveStatus('idle');
+      },
+    });
   }
 
-  private async verifyPublication(examId: number, cause: unknown): Promise<void> {
+  private verifyPublication(examId: number, cause: unknown): void {
     this.publishFailureCause = cause;
     this.setSaveStatus('checking-publish');
     this.errorMessage.set(null);
-    try {
-      const serverExam = await firstValueFrom(
-        this.examsApi.getExam(examId).pipe(takeUntilDestroyed(this.destroyRef)),
-        { defaultValue: undefined },
-      );
-      if (!serverExam) return;
+    this.requests.run(this.examsApi.getExam(examId), {
+      next: (serverExam) => {
+        if (!serverExam) return;
 
-      if (serverExam.status === 'published') {
-        this.finishPublish(serverExam);
-        return;
-      }
+        if (serverExam.status === 'published') {
+          this.finishPublish(serverExam);
+          return;
+        }
 
-      const baseline = this.exam();
-      if (!baseline || baseline.status !== 'draft' ||
-          !sameApiPayload(savedDraftRequest(serverExam), savedDraftRequest(baseline))) {
-        this.setSaveStatus('conflict');
-        this.errorMessage.set('The server confirms this exam is still a draft, but its saved configuration changed. Reload and review it before publishing.');
-        return;
-      }
+        const baseline = this.exam();
+        if (
+          !baseline ||
+          baseline.status !== 'draft' ||
+          !sameApiPayload(savedDraftRequest(serverExam), savedDraftRequest(baseline))
+        ) {
+          this.setSaveStatus('conflict');
+          this.errorMessage.set(
+            'The server confirms this exam is still a draft, but its saved configuration changed. Reload and review it before publishing.',
+          );
+          return;
+        }
 
-      this.exam.set(serverExam);
-      this.refreshQuestionDetails(serverExam);
+        this.exam.set(serverExam);
+        this.refreshQuestionDetails(serverExam);
 
-      if (cause === null) {
+        if (cause === null) {
+          this.setSaveStatus('uncertain-publish');
+          this.errorMessage.set(
+            'The publish response and current exam status disagree. Check the publish status again before retrying.',
+          );
+          return;
+        }
+
+        if (cause instanceof ApiError && cause.fieldErrors) {
+          this.fieldErrors.set(
+            Object.entries(cause.fieldErrors).map(([field, message]) => ({ field, message })),
+          );
+        }
+
+        if (
+          isUncertainApiFailure(cause) ||
+          (cause instanceof ApiError &&
+            (cause.code === 'SIMULATED_ERROR' || cause.code === 'SERVER_ERROR'))
+        ) {
+          this.setSaveStatus('retry-publish');
+          this.errorMessage.set(
+            getApiErrorMessage(cause, 'The publish outcome was uncertain.') +
+              ' The server confirms the exam remains an unchanged draft. You can safely retry.',
+          );
+        } else {
+          this.setSaveStatus('idle');
+          this.errorMessage.set(
+            getApiErrorMessage(cause, 'The exam was not published. Review the server response.'),
+          );
+        }
+      },
+      error: () => {
         this.setSaveStatus('uncertain-publish');
-        this.errorMessage.set('The publish response and current exam status disagree. Check the publish status again before retrying.');
-        return;
-      }
-
-      if (cause instanceof ApiError && cause.fieldErrors) {
-        this.fieldErrors.set(Object.entries(cause.fieldErrors).map(([field, message]) => ({ field, message })));
-      }
-
-      if (isUncertainApiFailure(cause) ||
-          (cause instanceof ApiError && (cause.code === 'SIMULATED_ERROR' || cause.code === 'SERVER_ERROR'))) {
-        this.setSaveStatus('retry-publish');
-        this.errorMessage.set(getApiErrorMessage(cause, 'The publish outcome was uncertain.') +
-          ' The server confirms the exam remains an unchanged draft. You can safely retry.');
-      } else {
-        this.setSaveStatus('idle');
-        this.errorMessage.set(getApiErrorMessage(cause, 'The exam was not published. Review the server response.'));
-      }
-    } catch {
-      this.setSaveStatus('uncertain-publish');
-      this.errorMessage.set('The publish outcome could not be verified. Check the exam status before retrying.');
-    } finally {
-      if (this.saveStatus() === 'checking-publish') this.setSaveStatus('uncertain-publish');
-    }
+        this.errorMessage.set(
+          'The publish outcome could not be verified. Check the exam status before retrying.',
+        );
+      },
+      finalize: () => {
+        if (this.saveStatus() === 'checking-publish') this.setSaveStatus('uncertain-publish');
+      },
+    });
   }
 
   private finishPublish(published: TeacherExamDetail): void {
@@ -925,16 +930,21 @@ export class ExamBuilderPage implements CanDeactivateAware {
     this._questionDetails.set(details);
   }
 
-  private async handleSaveError(
+  private handleSaveError(
     error: unknown,
     request: ExamSaveRequest,
     publishAfterSave: boolean,
-  ): Promise<void> {
+  ): void {
     if (error instanceof ApiError && error.fieldErrors) {
-      this.fieldErrors.set(Object.entries(error.fieldErrors).map(([field, message]) => ({ field, message })));
+      this.fieldErrors.set(
+        Object.entries(error.fieldErrors).map(([field, message]) => ({ field, message })),
+      );
     }
 
-    if (error instanceof ApiError && (error.code === 'SERVER_ERROR' || error.code === 'SIMULATED_ERROR')) {
+    if (
+      error instanceof ApiError &&
+      (error.code === 'SERVER_ERROR' || error.code === 'SIMULATED_ERROR')
+    ) {
       this.setSaveStatus('retry-save');
       this.errorMessage.set(error.message + ' The exam was not changed. You can try again.');
       return;
@@ -944,10 +954,12 @@ export class ExamBuilderPage implements CanDeactivateAware {
       const examId = this.examId();
       if (examId !== null) {
         this.pendingSave = request;
-        await this.verifySavedExam(examId, request, publishAfterSave);
+        this.verifySavedExam(examId, request, publishAfterSave);
       } else {
         this.setSaveStatus('uncertain-save');
-        this.errorMessage.set('The draft may have been created. Return to the exam list and refresh before trying again.');
+        this.errorMessage.set(
+          'The draft may have been created. Return to the exam list and refresh before trying again.',
+        );
       }
       return;
     }
@@ -955,52 +967,62 @@ export class ExamBuilderPage implements CanDeactivateAware {
     this.errorMessage.set(getApiErrorMessage(error, 'Unable to save the exam.'));
   }
 
-  private async verifySavedExam(
+  private verifySavedExam(
     examId: number,
     request: ExamSaveRequest,
     publishAfterSave: boolean,
-  ): Promise<void> {
+  ): void {
     this.setSaveStatus('checking-save');
     this.errorMessage.set(null);
-    try {
-      const serverExam = await firstValueFrom(
-        this.examsApi.getExam(examId).pipe(takeUntilDestroyed(this.destroyRef)),
-        { defaultValue: undefined },
-      );
-      if (!serverExam) return;
+    this.requests.run(this.examsApi.getExam(examId), {
+      next: (serverExam) => {
+        if (!serverExam) return;
 
-      const serverRequest = publishAfterSave || serverExam.status === 'draft'
-        ? savedDraftRequest(serverExam)
-        : savedPublishedRequest(serverExam);
-      if (sameApiPayload(serverRequest, request)) {
-        if (publishAfterSave) {
-          await this.publishSavedDraft(serverExam, request);
-        } else {
-          this.finishSave(serverExam);
+        const serverRequest =
+          publishAfterSave || serverExam.status === 'draft'
+            ? savedDraftRequest(serverExam)
+            : savedPublishedRequest(serverExam);
+        if (sameApiPayload(serverRequest, request)) {
+          if (publishAfterSave) {
+            this.publishSavedDraft(serverExam, request);
+          } else {
+            this.finishSave(serverExam);
+          }
+          return;
         }
-        return;
-      }
 
-      const baseline = this.exam();
-      const baselineRequest = baseline
-        ? baseline.status === 'draft' ? savedDraftRequest(baseline) : savedPublishedRequest(baseline)
-        : null;
-      if (baseline && serverExam.status === baseline.status &&
-          sameApiPayload(serverRequest, baselineRequest)) {
-        this.pendingSave = null;
-        this.setSaveStatus('retry-save');
-        this.errorMessage.set('The server confirms the exam is unchanged. You can safely retry.');
-      } else {
-        this.pendingSave = null;
-        this.setSaveStatus('conflict');
-        this.errorMessage.set('The server exam changed. Reload the server version before saving again.');
-      }
-    } catch {
-      this.setSaveStatus('uncertain-save');
-      this.errorMessage.set('The save outcome could not be verified. Check the save outcome before retrying.');
-    } finally {
-      if (this.saveStatus() === 'checking-save') this.setSaveStatus('uncertain-save');
-    }
+        const baseline = this.exam();
+        const baselineRequest = baseline
+          ? baseline.status === 'draft'
+            ? savedDraftRequest(baseline)
+            : savedPublishedRequest(baseline)
+          : null;
+        if (
+          baseline &&
+          serverExam.status === baseline.status &&
+          sameApiPayload(serverRequest, baselineRequest)
+        ) {
+          this.pendingSave = null;
+          this.setSaveStatus('retry-save');
+          this.errorMessage.set('The server confirms the exam is unchanged. You can safely retry.');
+        } else {
+          this.pendingSave = null;
+          this.setSaveStatus('conflict');
+          this.errorMessage.set(
+            'The server exam changed. Reload the server version before saving again.',
+          );
+        }
+      },
+      error: () => {
+        this.setSaveStatus('uncertain-save');
+        this.errorMessage.set(
+          'The save outcome could not be verified. Check the save outcome before retrying.',
+        );
+      },
+      finalize: () => {
+        if (this.saveStatus() === 'checking-save') this.setSaveStatus('uncertain-save');
+      },
+    });
   }
 
   private finishSave(saved: TeacherExamDetail): void {
@@ -1031,9 +1053,8 @@ export class ExamBuilderPage implements CanDeactivateAware {
   }
 
   private returnToExamList(): void {
-    void this.router.navigate(['/teacher/exams'], {
+    this.router.navigate(['/teacher/exams'], {
       queryParams: this.listQueryParams,
     });
   }
-
 }

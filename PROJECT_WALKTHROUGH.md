@@ -50,7 +50,7 @@ The old `core/routing/temporary-route-page/` was a placeholder while features we
 | `FormControl`, `FormGroup`, `FormArray` | One field, a field group, a variable-length list of form fields |
 | `Observable<T>` | A typed stream such as an HTTP response or form event |
 | `subscribe({next, error})` | Handles successful values and errors |
-| `firstValueFrom()` | Converts the first Observable value into an awaitable Promise |
+| `PageRequests.run()` | Sends work to a page-owned RxJS Subject. The constructor subscribes once and cancels outstanding requests on teardown. |
 | `takeUntilDestroyed()` | Ends a subscription when its owner is destroyed |
 | `finalize()` | Runs cleanup after success, failure or cancellation |
 | `[disabled]="loading()"` | Binds a state value to a DOM property |
@@ -105,7 +105,7 @@ Authentication establishes the identity of the user. Authorization checks whethe
 
 | Guard file | Hook | What it uses | Where it applies |
 | --- | --- | --- | --- |
-| [auth.guard.ts](src/app/core/guards/auth.guard.ts) | CanActivate, also used for children | AuthService.initialize(), auth.state(), Router | AppShell and every authenticated page |
+| [auth.guard.ts](src/app/core/guards/auth.guard.ts) | CanActivate | AuthService.initialize(), auth.state(), Router | AppShell and the no-access page |
 | [guest.guard.ts](src/app/core/guards/guest.guard.ts) | CanActivate | AuthService, getValidatedReturnUrl(), getRoleDefaultRoute() | Login |
 | [role.guard.ts](src/app/core/guards/role.guard.ts) exports roleGuard | CanMatch | AuthService, route data.roles, Router | Admin, teacher and student route trees |
 | role.guard.ts also exports roleActivationGuard | CanActivateChild | AuthService, roles read from parent route tree | All children of each role route |
@@ -121,11 +121,9 @@ canDeactivateGuard delegates its decision to the page. The teacher editor asks a
 
 Open [return-url.ts](src/app/core/routing/return-url.ts).
 
-- getRoleDefaultRoute() returns /admin/users, /teacher/question-bank or /student/exams.
-- getRolePathPrefix() gives the role prefix for shell navigation.
+- getRoleDefaultRoute() returns /admin/classes, /teacher/question-bank or /student/exams.
 - getNavigationTarget() captures an attempted navigation destination.
-- getValidatedReturnUrl() parses and approves internal URLs appropriate to the logged-in role. It rejects external and unsupported destinations.
-- isApprovedDestination() checks supported URL shapes and numeric IDs. Teacher question creation/edit URLs currently fall back to the teacher default after re-login.
+- getValidatedReturnUrl() parses and approves internal URLs with the logged-in role's path prefix. The router then matches the feature route.
 
 ## 4. Login and error features
 
@@ -135,11 +133,11 @@ Open [login.html](src/app/features/auth/login/login.html) alongside [login.ts](s
 | --- | --- |
 | Restoring session | authState().status = initializing |
 | Session unavailable | Restoration error and retrySession() |
-| Login successful | Authenticated state and current user |
+| Signing in | Authenticated state while the page redirects |
 | Email password fields | loginForm with required/email validators |
 | Show/hide password | hidePassword and togglePasswordVisibility() |
 | Sign in button and spinner | onSubmit(), isLoggingIn() |
-| Validation/API failure | loginError and getLoginErrorMessage() |
+| Validation/API failure | Form validators and loginError, using the normalized API message |
 
 The page injects AuthService, FormBuilder, ActivatedRoute, Router and DestroyRef. A form value-change subscription clears a previous error when credentials are edited.
 
@@ -170,9 +168,15 @@ An abbreviated reading of onSubmit() is below. The real method additionally reje
 
 ```ts
 const { email, password } = this.loginForm.getRawValue();
-const user = await this.auth.login({ email, password });
-this.navigateAfterAuthentication(user.role);
+this.requests.run(this.auth.login({ email, password }), {
+  next: () => this.loginForm.controls.password.reset(),
+  error: error => this.loginError.set(
+    error instanceof ApiError ? error.message : 'Unable to sign in. Please try again.',
+  ),
+});
 ```
+
+The login page's effect observes the authenticated user and calls navigateAfterAuthentication() when the login request finishes. The same effect handles a successful session retry.
 
 ### Authentication files
 
@@ -181,10 +185,10 @@ this.navigateAfterAuthentication(user.role);
 | [auth.service.ts](src/app/core/auth/auth.service.ts) | Application-wide session state. initialize(), restoreSession(), login(), logout(), getAccessToken(), expiration and invalidation |
 | [auth-api.service.ts](src/app/core/auth/auth-api.service.ts) | login() POST /auth/login, getCurrentUser() GET /auth/me |
 | [auth-storage.service.ts](src/app/core/auth/auth-storage.service.ts) | Validates, reads, writes and removes the sessionStorage key quizarena:auth:session |
-| `core/models/auth.models.ts` | UserRole, AuthUser, LoginRequest, LoginResponse, StoredSession, AuthState and invalidation event types |
+| `core/models/auth.models.ts` | UserRole, AuthUser, LoginRequest, LoginResponse, StoredSession, AuthState, session validation and invalidation reasons |
 | `core/auth/auth-error.ts` | Classifies rejection errors so feature pages can respond appropriately |
 
-AuthService owns the verified user signal and token/expiry. AuthStorageService stores token and expiry in sessionStorage to recover a session after refresh. On reload the API verifies the user with GET /auth/me. The service schedules expiration and rechecks on focus and visibility changes. It uses a session version to reject stale responses from a previous account. Duplicated tabs start with a copy of the session and can then sign out or sign in independently. Logout clears the current tab's session and routes away. The user's password is never stored in browser storage.
+AuthService owns the verified user signal and token/expiry. AuthStorageService stores token and expiry in sessionStorage to recover a session after refresh. Startup, retry and expiration share one verification request using GET /auth/me. The service schedules expiration and rechecks on focus and visibility changes. It uses a session version to reject stale responses from a previous account. Duplicated tabs start with a copy of the session and can then sign out or sign in independently. Logout clears the current tab's session and routes away. The user's password is never stored in browser storage.
 
 ### Error screens
 
@@ -243,7 +247,7 @@ the services testable using a substituted document.
 
 Each feature owns its loading indicators and error messages. API services use typed HttpClient requests directly. NotificationService displays explicit success or error messages requested by a page.
 
-Responses pass back through the interceptors in reverse order. The error interceptor produces an ApiError, then the auth interceptor recognizes authentication rejection through auth-error.ts. The auth interceptor captures the session version in a local variable when attaching the token. AuthService checks that version before invalidating a session, so an older request cannot invalidate a new login. App closes open dialogs and displays the session reason, and AppShell redirects to login.
+Responses pass back through the interceptors in reverse order. The error interceptor produces an ApiError, then the auth interceptor recognizes authentication rejection through auth-error.ts. The auth interceptor captures the session version in a local variable when attaching the token. AuthService checks that version before invalidating a session, so an older request cannot invalidate a new login. App closes open dialogs, displays the session reason and redirects to login.
 
 ## 6. Layouts and centralized models and dialogs
 
@@ -400,6 +404,10 @@ flowchart TD
 
 The database is named quizarena and its store is attempt-recovery. Its compound key contains student ID and attempt ID. The record stores a revision, pending answer changes, review changes and a confirmed server baseline for detecting conflicts.
 
+Follow an edit from `AttemptStateService.notifyRecoveryStateChanged()` to `AttemptRecoveryService.saveChanges()`. It builds a record from changed answers, review flags and the original server answers. Identical changes are skipped. Clearing the last change deletes the local record. Only the storage service queues IndexedDB transactions. A newer revision supersedes an older queued edit.
+
+On refresh, `initialize()` reads the record for the student and attempt. It checks the record against the questions before restoring it. On confirmed submission, `cleanupAfterConfirmedSubmission()` clears the record only if there are no unresolved answers.
+
 StorageService serializes writes/deletes and validates stored record shape. RecoveryService handles higher-level decisions, including a warning if browser storage is unavailable, or explicit conflict resolution if stored local values disagree with newer server data.
 
 #### Timer and manual submission
@@ -499,8 +507,8 @@ Folder [features/teacher/exams/](src/app/features/teacher/exams/). Read exam-bui
 | Reorder and remove | addQuestion(), removeQuestion(), reorderQuestion(), moveQuestion() |
 | Total marks/questions | Derived from selected controls |
 | Publish readiness | Validation checks for all required configuration |
-| Save draft | saveDraft() → persistCurrentDraft() |
-| Publish | publish() → confirmation → save current draft → publishPersistedExam() |
+| Save draft | saveDraft() → saveCurrentExam() |
+| Publish | publish() → confirmation → save current draft → publishDraftById() |
 | Published exam fields | acceptExam() and disablePublishedFields() restrict edits after publication |
 | Retry and error | Reconciles server state if response is unclear |
 
@@ -584,7 +592,9 @@ All paths below omit the common /api prefix. All protected endpoints receive the
 | AssignedExamsApiService | getAssignedExams GET /me/exams, getHistory GET /me/attempts | AssignedExams, HistoryPage |
 | StudentExamAttemptApiService | startExam POST /exams/:id/start, getStudentExam GET /me/exams/:id, getAttempt GET /attempts/:id, submitAttempt POST /attempts/:id/submit, getResult GET /attempts/:id/result | AssignedExams, ExamAttemptPage, recovery/submission services, ResultsPage and teacher AnswerReviewDialog |
 
-Each API method returns a typed Observable, or a Promise for certain paginated admin reads. Some API services receive HTTP JSON as unknown and validate it in their model parser before returning a typed contract. Other API services rely on the declared response type and any feature-level checks.
+Run `npm run check:reactive` to check that explicit subscriptions stay in constructors or ngOnInit. Angular subscribes to guard results and lazy routes. PageRequests uses one constructor subscription per owner, with mergeAll for independent work and takeUntilDestroyed for cancellation. IndexedDB uses concatAll so queued writes finish in order before the database closes.
+
+Each API method returns a typed Observable. Paginated admin reads use `expand` to fetch successive pages and `reduce` to combine them. Some API services receive HTTP JSON as unknown and validate it in their model parser before returning a typed contract. Other API services rely on the declared response type and any feature-level checks.
 
 The backend supports extra endpoints that the current UI does not call in its normal workflows, including GET /health, GET /users/:id, DELETE /classes/:id, GET /questions/random, DELETE /exams/:id, PATCH /attempts/:id/answers and POST /attempts/:id/events. In the student exam flow, the legacy answer PATCH route is unused. The frontend stores answers locally, then sends them during manual submission.
 

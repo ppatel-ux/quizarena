@@ -1,6 +1,10 @@
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subject, switchMap, debounceTime, catchError, EMPTY, finalize, forkJoin } from 'rxjs';
+
+import { PageRequests } from '../../../core/http/page-requests';
 import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -10,7 +14,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTabsModule } from '@angular/material/tabs';
-import { catchError, debounceTime, EMPTY, finalize, firstValueFrom, Subject, switchMap } from 'rxjs';
+
 import { AuthUser, UserRole } from '../../../core/models/auth.models';
 import { NewUser, UserFormData, UserTab } from '../../../core/models/user-management.model';
 import { ApiError } from '../../../core/models/api-error.model';
@@ -41,6 +45,7 @@ import { ClassesApiService } from '../classes/classes-api.service';
   styleUrl: './users-page.scss',
 })
 export class UsersPage {
+  private readonly requests = new PageRequests();
   private readonly api = inject(UsersApiService);
   private readonly classesApi = inject(ClassesApiService);
   private readonly dialog = inject(MatDialog);
@@ -70,25 +75,29 @@ export class UsersPage {
   constructor() {
     // A newer search or page request cancels the previous request.
     this.loadRequests
-      .pipe(switchMap((pageIndex) => this.fetchUsers(pageIndex)), takeUntilDestroyed())
+      .pipe(
+        switchMap((pageIndex) => this.fetchUsers(pageIndex)),
+        takeUntilDestroyed(),
+      )
       .subscribe((response) => {
         this.users.set(response.data);
         this.total.set(response.meta.total);
-        if (response.data.some(user => user.role === UserRole.Teacher)
-          && !this.teacherClasses() && !this.teacherClassesError()) {
-          void this.loadTeacherClasses();
+        if (
+          response.data.some((user) => user.role === UserRole.Teacher) &&
+          !this.teacherClasses() &&
+          !this.teacherClassesError()
+        ) {
+          this.loadTeacherClasses();
         }
       });
     this.search.valueChanges
       .pipe(debounceTime(300), takeUntilDestroyed())
       .subscribe(() => this.load(0));
-    this.statusControl.valueChanges
-      .pipe(takeUntilDestroyed())
-      .subscribe(() => {
-        this.users.set([]);
-        this.total.set(0);
-        this.load(0);
-      });
+    this.statusControl.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.users.set([]);
+      this.total.set(0);
+      this.load(0);
+    });
     this.load();
   }
 
@@ -110,17 +119,17 @@ export class UsersPage {
     this.loadRequests.next(pageIndex);
   }
 
-  async loadTeacherClasses() {
+  loadTeacherClasses() {
     if (this.loadingTeacherClasses()) return;
     this.loadingTeacherClasses.set(true);
     this.teacherClassesError.set(false);
-    try {
-      this.teacherClasses.set(await this.classesApi.list(this.destroyRef));
-    } catch {
-      if (!this.destroyRef.destroyed) this.teacherClassesError.set(true);
-    } finally {
-      this.loadingTeacherClasses.set(false);
-    }
+    this.requests.run(this.classesApi.list(), {
+      next: (classes) => this.teacherClasses.set(classes),
+      error: () => {
+        this.teacherClassesError.set(true);
+      },
+      finalize: () => this.loadingTeacherClasses.set(false),
+    });
   }
 
   assignedClasses(teacherId: number): ClassSummary[] {
@@ -131,7 +140,8 @@ export class UsersPage {
     closeDialogOnDestroy(
       this.dialog.open<TeacherClassesDialog, readonly ClassSummary[]>(TeacherClassesDialog, {
         data: classes,
-        width: '440px', maxWidth: '94vw',
+        width: '440px',
+        maxWidth: '94vw',
       }),
       this.destroyRef,
     );
@@ -161,40 +171,42 @@ export class UsersPage {
       );
   }
 
-  async openForm(user: AuthUser | null = null) {
+  openForm(user: AuthUser | null = null) {
     const dialog = closeDialogOnDestroy(
       this.dialog.open<UserFormDialog, UserFormData, AuthUser>(UserFormDialog, {
         data: { user, initialRole: this.role() },
-        width: '460px', maxWidth: '94vw',
+        width: '460px',
+        maxWidth: '94vw',
       }),
       this.destroyRef,
     );
-    const saved = await firstValueFrom(
-      dialog.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)),
-      { defaultValue: undefined },
-    );
-    if (!saved || this.destroyRef.destroyed) return;
-    this.notifications.success(user ? 'User updated.' : 'User added.');
-    if (user) {
-      this.load();
-    } else {
-      this.search.setValue('', { emitEvent: false });
-      this.sort = { active: 'createdAt', direction: 'desc' };
-      const role = saved.role === UserRole.Teacher ? UserRole.Teacher : UserRole.Student;
-      if (this.role() === role) {
-        this.statusControl.setValue(true, { emitEvent: false });
-        this.load(0);
-      } else {
-        this.selectRole(role);
-      }
-    }
+    this.requests.run(dialog.afterClosed(), {
+      next: (saved) => {
+        if (!saved) return;
+        this.notifications.success(user ? 'User updated.' : 'User added.');
+        if (user) {
+          this.load();
+        } else {
+          this.search.setValue('', { emitEvent: false });
+          this.sort = { active: 'createdAt', direction: 'desc' };
+          const role = saved.role === UserRole.Teacher ? UserRole.Teacher : UserRole.Student;
+          if (this.role() === role) {
+            this.statusControl.setValue(true, { emitEvent: false });
+            this.load(0);
+          } else {
+            this.selectRole(role);
+          }
+        }
+      },
+    });
   }
 
-  async confirmStatus(user: AuthUser) {
+  confirmStatus(user: AuthUser) {
     const action = user.active ? 'Deactivate' : 'Reactivate';
     let message = action + ' ' + user.name + ' (' + user.email + ')?';
     if (user.active && user.role === UserRole.Teacher) {
-      message += ' Before deactivating, ensure the teacher has no upcoming or ongoing exams or pending answer reviews.';
+      message +=
+        ' Before deactivating, ensure the teacher has no upcoming or ongoing exams or pending answer reviews.';
     }
     const dialog = closeDialogOnDestroy(
       this.dialog.open<ConfirmationDialog, ConfirmationDialogData, boolean>(ConfirmationDialog, {
@@ -207,51 +219,55 @@ export class UsersPage {
       }),
       this.destroyRef,
     );
-    const confirmed = await firstValueFrom(
-      dialog.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)),
-      { defaultValue: false },
-    );
-    if (confirmed && !this.destroyRef.destroyed) await this.changeStatus(user);
+    this.requests.run(dialog.afterClosed(), {
+      next: (confirmed) => {
+        if (confirmed) this.changeStatus(user);
+      },
+    });
   }
 
-  private async changeStatus(user: AuthUser) {
-    this.changingStatus.set(true);
-    try {
-      if (user.active && user.role === UserRole.Teacher) {
-        const [classes, teachers] = await Promise.all([
-          this.classesApi.list(this.destroyRef),
-          this.classesApi.people('teacher', this.destroyRef),
-        ]);
-        if (this.destroyRef.destroyed) return;
+  private updateAccountStatus(user: AuthUser) {
+    if (!user.active || user.role !== UserRole.Teacher) return this.api.changeStatus(user);
+
+    // A class with students must keep at least one active teacher.
+    return forkJoin([this.classesApi.list(), this.classesApi.people('teacher')]).pipe(
+      switchMap(([classes, teachers]) => {
         this.teacherClasses.set(classes);
         this.teacherClassesError.set(false);
 
         const otherTeachers = teachers.filter((teacher) => teacher.id !== user.id);
         const affectedClasses = classes.filter(
-          (group) => group.studentCount > 0 && group.teacherIds.includes(user.id)
-            && !hasActiveAssignedTeacher(group.teacherIds, otherTeachers),
+          (group) =>
+            group.studentCount > 0 &&
+            group.teacherIds.includes(user.id) &&
+            !hasActiveAssignedTeacher(group.teacherIds, otherTeachers),
         );
         if (affectedClasses.length) {
           const names = affectedClasses.map((group) => group.name).join(', ');
-          this.notifications.error('Assign another active teacher to ' + names + ' before deactivating this account.');
-          return;
+          this.notifications.error(
+            'Assign another active teacher to ' + names + ' before deactivating this account.',
+          );
+          return EMPTY;
         }
-      }
-      const updated = await firstValueFrom(
-        this.api.changeStatus(user).pipe(takeUntilDestroyed(this.destroyRef)),
-        { defaultValue: undefined },
-      );
-      if (!updated || this.destroyRef.destroyed) return;
-      this.notifications.success(updated.active ? 'User reactivated.' : 'User deactivated.');
-      this.load(0);
-    } catch (error) {
-      if (!this.destroyRef.destroyed) {
+
+        return this.api.changeStatus(user);
+      }),
+    );
+  }
+
+  private changeStatus(user: AuthUser) {
+    this.changingStatus.set(true);
+    this.requests.run(this.updateAccountStatus(user), {
+      next: (updated) => {
+        this.notifications.success(updated.active ? 'User reactivated.' : 'User deactivated.');
+        this.load(0);
+      },
+      error: (error) => {
         this.notifications.error(
           (error instanceof Error && error.message) || 'Unable to change account status.',
         );
-      }
-    } finally {
-      this.changingStatus.set(false);
-    }
+      },
+      finalize: () => this.changingStatus.set(false),
+    });
   }
 }

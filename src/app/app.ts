@@ -1,9 +1,5 @@
 import { Dialog } from '@angular/cdk/dialog';
-import {
-  Component,
-  effect,
-  inject
-} from '@angular/core';
+import { Component, effect, inject } from '@angular/core';
 import { MatSnackBarModule } from '@angular/material/snack-bar';
 import { Router, RouterOutlet } from '@angular/router';
 
@@ -13,12 +9,9 @@ import { NotificationService } from './core/services/notification.service';
 
 @Component({
   selector: 'app-root',
-  imports: [
-    RouterOutlet,
-    MatSnackBarModule
-  ],
+  imports: [RouterOutlet, MatSnackBarModule],
   templateUrl: './app.html',
-  styleUrl: './app.scss'
+  styleUrl: './app.scss',
 })
 export class App {
   private readonly dialogs = inject(Dialog);
@@ -28,49 +21,41 @@ export class App {
 
   constructor() {
     effect(() => {
-      const event = this.auth.invalidationEvent();
+      const reason = this.auth.invalidationReason();
 
-      if (!event) {
+      if (!reason) {
         return;
       }
 
       this.dialogs.closeAll();
       const url = this.router.url;
       const prefix = this.router.parseUrl(url).root.children['primary']?.segments[0]?.path;
-      const protectedPage = Object.values(UserRole).some(role => role === prefix);
+      const protectedPage = Object.values(UserRole).some((role) => role === prefix);
 
       if (prefix === 'no-access' || protectedPage) {
-        if (event.reason === 'manual-logout' || prefix === 'no-access') {
+        if (reason === 'manual-logout' || prefix === 'no-access') {
           void this.router.navigateByUrl('/login', { replaceUrl: true });
         } else {
           void this.router.navigate(['/login'], {
             queryParams: { returnUrl: url },
-            replaceUrl: true
+            replaceUrl: true,
           });
         }
       }
 
-      switch (event.reason) {
+      switch (reason) {
         case 'local-expiration':
         case 'server-expiration':
-          this.notifications.warning(
-            'Your session has expired. Sign in again to continue.'
-          );
+          this.notifications.warning('Your session has expired. Sign in again to continue.');
           return;
         case 'invalid-token':
-          this.notifications.warning(
-            'Your session is no longer valid. Sign in again to continue.'
-          );
+          this.notifications.warning('Your session is no longer valid. Sign in again to continue.');
           return;
         case 'account-deactivated':
-          this.notifications.error(
-            'Your account has been deactivated. Contact an administrator.'
-          );
+          this.notifications.error('Your account has been deactivated. Contact an administrator.');
           return;
         case 'missing-authentication':
-          this.notifications.info(
-            'Your session has ended. Sign in again to continue.'
-          );
+          this.notifications.info('Your session has ended. Sign in again to continue.');
           return;
         case 'manual-logout':
           return;

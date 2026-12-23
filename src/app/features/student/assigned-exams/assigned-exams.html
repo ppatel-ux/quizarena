@@ -150,7 +150,7 @@
                         </div>
                       } @else if (section.id === 'available') {
                         <div class="exam-actions">
-                          @if (uncertainStartExamId() === exam.id) {
+                          @if (uncertainStartExam()?.id === exam.id) {
                             <p role="status">
                               Check the attempt status above before trying to start again.
                             </p>

@@ -1,7 +1,22 @@
+import {
+  map,
+  distinctUntilChanged,
+  debounceTime,
+  Observable,
+  Subject,
+  switchMap,
+  catchError,
+  EMPTY,
+  finalize,
+  tap,
+} from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+
+import { PageRequests } from '../../../core/http/page-requests';
 import { closeDialogOnDestroy } from '../../../core/dialogs/page-dialog';
 import { DatePipe, TitleCasePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -11,21 +26,21 @@ import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
-import { queryParamsEqual } from '../../../core/routing/query-params';
+import {
+  listParams,
+  PAGE_SIZES,
+  queryParamsEqual,
+  readListParams,
+} from '../../../core/routing/query-params';
 import { parsePositiveInteger } from '../../../core/models/api-validation';
-import { ActivatedRoute, ParamMap, Params, Router, RouterLink } from '@angular/router';
-import {
-  debounceTime,
-  distinctUntilChanged,
-  firstValueFrom,
-  map,
-  Observable,
-} from 'rxjs';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 
-import { ApiError, getListErrorMessage, isUncertainApiFailure } from '../../../core/models/api-error.model';
 import {
-  ConfirmationDialog,
-} from '../../../core/dialogs/confirmation-dialog';
+  ApiError,
+  getListErrorMessage,
+  isUncertainApiFailure,
+} from '../../../core/models/api-error.model';
+import { ConfirmationDialog } from '../../../core/dialogs/confirmation-dialog';
 import type { ConfirmationDialogData } from '../../../core/models/confirmation-dialog.model';
 import { QuestionBankApiService } from './question-bank-api.service';
 import {
@@ -44,7 +59,6 @@ import {
   ActiveQuestionAction,
   QuestionActionState,
 } from '../../../core/models/question-bank.model';
-import type { SortOrder } from '../../../core/models/pagination.model';
 
 const DEFAULT_QUERY: QuestionListQuery = {
   page: 1,
@@ -59,7 +73,6 @@ const DEFAULT_QUERY: QuestionListQuery = {
   order: 'desc',
 };
 
-const PAGE_SIZES = [10, 25, 50, 100] as const;
 const SORT_FIELDS: readonly QuestionSortField[] = [
   'createdAt',
   'updatedAt',
@@ -67,10 +80,6 @@ const SORT_FIELDS: readonly QuestionSortField[] = [
   'marks',
   'topic',
 ];
-
-function isQuestionSortField(value: string): value is QuestionSortField {
-  return SORT_FIELDS.some((field) => field === value);
-}
 
 @Component({
   selector: 'app-question-bank-page',
@@ -91,12 +100,13 @@ function isQuestionSortField(value: string): value is QuestionSortField {
   styleUrl: './question-bank-page.scss',
 })
 export class QuestionBankPage {
+  private readonly requests = new PageRequests();
   private readonly api = inject(QuestionBankApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
-  private loadRequestVersion = 0;
+  private readonly questionRequests = new Subject<QuestionListQuery>();
 
   protected readonly searchControl = new FormControl('', { nonNullable: true });
   protected readonly subjectControl = new FormControl<number | null>(null);
@@ -145,18 +155,26 @@ export class QuestionBankPage {
     const subjectId = this.query().subjectId;
     return this.subjects().find((subject) => subject.id === subjectId)?.topics ?? [];
   });
-  protected readonly listQueryParams = computed(() => this.toQueryParams(this.query()));
+  protected readonly listQueryParams = computed(() => listParams(this.query(), DEFAULT_QUERY));
 
   constructor() {
+    // Changing filters cancels the previous list request.
+    this.questionRequests
+      .pipe(
+        switchMap((query) => this.loadQuestions(query)),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+
     this.route.queryParamMap
       .pipe(
         map((params) => this.readQuery(params)),
         distinctUntilChanged<QuestionListQuery>(queryParamsEqual),
-        takeUntilDestroyed(this.destroyRef),
+        takeUntilDestroyed(),
       )
       .subscribe((query) => {
         this.acceptQuery(query);
-        void this.loadQuestions(query);
+        this.questionRequests.next(query);
       });
 
     this.searchControl.valueChanges
@@ -164,52 +182,45 @@ export class QuestionBankPage {
         debounceTime(350),
         map((value) => value.trim()),
         distinctUntilChanged(),
-        takeUntilDestroyed(this.destroyRef),
+        takeUntilDestroyed(),
       )
       .subscribe((q) => this.navigateWithQuery({ ...this.query(), q, page: 1 }, true));
 
     this.subjectControl.valueChanges
-      .pipe(distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
+      .pipe(distinctUntilChanged(), takeUntilDestroyed())
       .subscribe((subjectId) => {
         this.topicControl.setValue('', { emitEvent: false });
         this.navigateWithQuery({ ...this.query(), subjectId, topic: '', page: 1 });
       });
 
     this.topicControl.valueChanges
-      .pipe(distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
-      .subscribe((topic) =>
-        this.navigateWithQuery({ ...this.query(), topic, page: 1 }),
-      );
+      .pipe(distinctUntilChanged(), takeUntilDestroyed())
+      .subscribe((topic) => this.navigateWithQuery({ ...this.query(), topic, page: 1 }));
 
     this.difficultyControl.valueChanges
-      .pipe(distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
-      .subscribe((difficulty) =>
-        this.navigateWithQuery({ ...this.query(), difficulty, page: 1 }),
-      );
+      .pipe(distinctUntilChanged(), takeUntilDestroyed())
+      .subscribe((difficulty) => this.navigateWithQuery({ ...this.query(), difficulty, page: 1 }));
 
     this.typeControl.valueChanges
-      .pipe(distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
+      .pipe(distinctUntilChanged(), takeUntilDestroyed())
       .subscribe((type) => this.navigateWithQuery({ ...this.query(), type, page: 1 }));
 
     this.statusControl.valueChanges
-      .pipe(distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
+      .pipe(distinctUntilChanged(), takeUntilDestroyed())
       .subscribe((status) => this.navigateWithQuery({ ...this.query(), status, page: 1 }));
 
     this.loadSubjects();
   }
 
   protected retry(): void {
-    void this.loadQuestions(this.query());
+    this.questionRequests.next(this.query());
   }
 
   protected retrySubjects(): void {
     this.loadSubjects();
   }
 
-  protected async confirmQuestionAction(
-    action: QuestionAction,
-    question: TeacherQuestion,
-  ): Promise<void> {
+  protected confirmQuestionAction(action: QuestionAction, question: TeacherQuestion): void {
     if (this.actionBlocked()) {
       return;
     }
@@ -223,36 +234,36 @@ export class QuestionBankPage {
     const previousAction = this.actionState();
     this.actionState.set({ action, question, status: 'working' });
     const data = this.getConfirmationData(action, question);
-    const confirmed = await firstValueFrom(
+    this.requests.run(
       closeDialogOnDestroy(
-        this.dialog.open<ConfirmationDialog, ConfirmationDialogData, boolean>(
-          ConfirmationDialog,
-          {
-            data,
-            ariaLabelledBy: 'confirmation-dialog-title',
-            autoFocus: 'dialog',
-            maxWidth: 'min(480px, calc(100vw - 32px))',
-          },
-        ), this.destroyRef,
-      ).afterClosed()
-        .pipe(takeUntilDestroyed(this.destroyRef)),
-      { defaultValue: undefined },
+        this.dialog.open<ConfirmationDialog, ConfirmationDialogData, boolean>(ConfirmationDialog, {
+          data,
+          ariaLabelledBy: 'confirmation-dialog-title',
+          autoFocus: 'dialog',
+          maxWidth: 'min(480px, calc(100vw - 32px))',
+        }),
+        this.destroyRef,
+      ).afterClosed(),
+      {
+        next: (confirmed) => {
+          if (this.activeAction()?.question.id !== question.id) {
+            return;
+          }
+          this.actionState.set(confirmed ? null : previousAction);
+          if (confirmed) this.executeQuestionAction({ action, question });
+        },
+      },
     );
-    if (this.activeAction()?.question.id !== question.id) {
-      return;
-    }
-    this.actionState.set(confirmed ? null : previousAction);
-    if (confirmed) await this.executeQuestionAction({ action, question });
   }
 
   protected retryAction(): void {
     const state = this.actionState();
-    if (state?.status === 'retry') void this.executeQuestionAction(state);
+    if (state?.status === 'retry') this.executeQuestionAction(state);
   }
 
   protected checkActionOutcome(): void {
     const state = this.actionState();
-    if (state?.status === 'uncertain') void this.verifyQuestionAction(state);
+    if (state?.status === 'uncertain') this.verifyQuestionAction(state);
   }
 
   protected actionProgressLabel(action: QuestionAction): string {
@@ -275,80 +286,59 @@ export class QuestionBankPage {
   }
 
   protected onSort(sort: Sort): void {
-    if (!isQuestionSortField(sort.active)) {
-      return;
-    }
-    const order: SortOrder = sort.direction === 'asc' ? 'asc' : 'desc';
+    const field = SORT_FIELDS.find((field) => field === sort.active);
+    if (!field) return;
     this.navigateWithQuery({
       ...this.query(),
-      sort: sort.active,
-      order,
+      sort: field,
+      order: sort.direction || 'desc',
       page: 1,
     });
   }
 
   protected readonly typeLabel = questionTypeLabel;
 
-  private async loadQuestions(query: QuestionListQuery): Promise<void> {
-    const requestVersion = ++this.loadRequestVersion;
+  private loadQuestions(query: QuestionListQuery) {
     this.isLoading.set(true);
     this.errorMessage.set(null);
 
-    try {
-      const response = await firstValueFrom(
-        this.api.getQuestions(query).pipe(takeUntilDestroyed(this.destroyRef)),
-      );
-      if (requestVersion !== this.loadRequestVersion) {
-        return;
-      }
-      if (response.meta.page > response.meta.totalPages) {
-        this.navigateWithQuery(
-          { ...query, page: response.meta.totalPages },
-          true,
-        );
-        return;
-      }
+    return this.api.getQuestions(query).pipe(
+      tap((response) => {
+        if (response.meta.page > response.meta.totalPages) {
+          this.navigateWithQuery({ ...query, page: response.meta.totalPages }, true);
+          return;
+        }
 
-      this.questions.set(response.data);
-      this.meta.set(response.meta);
-    } catch (error: unknown) {
-      if (requestVersion !== this.loadRequestVersion) {
-        return;
-      }
-      this.errorMessage.set(getListErrorMessage(error, 'Unable to load questions. Please retry.'));
-      this.questions.set([]);
-      this.meta.set(null);
-    } finally {
-      if (requestVersion === this.loadRequestVersion) {
-        this.isLoading.set(false);
-      }
-    }
+        this.questions.set(response.data);
+        this.meta.set(response.meta);
+      }),
+      catchError((error: unknown) => {
+        this.errorMessage.set(
+          getListErrorMessage(error, 'Unable to load questions. Please retry.'),
+        );
+        this.questions.set([]);
+        this.meta.set(null);
+        return EMPTY;
+      }),
+      finalize(() => this.isLoading.set(false)),
+    );
   }
 
   private readQuery(params: ParamMap): QuestionListQuery {
-    const rawPage = parsePositiveInteger(params.get('page'));
-    const rawLimit = parsePositiveInteger(params.get('limit'));
     const subjectId = parsePositiveInteger(params.get('subjectId'));
     const rawDifficulty = params.get('difficulty');
     const rawType = params.get('type');
     const rawStatus = params.get('status');
     const rawSort = params.get('sort');
-    const rawOrder = params.get('order');
 
     return {
-      page: rawPage ?? DEFAULT_QUERY.page,
-      limit: rawLimit && PAGE_SIZES.some((size) => size === rawLimit) ? rawLimit : DEFAULT_QUERY.limit,
-      q: params.get('q')?.trim() ?? '',
+      ...readListParams(params),
       subjectId,
       topic: params.get('topic')?.trim() ?? '',
       difficulty: QUESTION_DIFFICULTIES.find((difficulty) => difficulty === rawDifficulty) ?? null,
       type: QUESTION_TYPES.find((type) => type === rawType) ?? null,
-      status:
-        rawStatus === 'archived' || rawStatus === 'all' || rawStatus === 'active'
-          ? rawStatus
-          : DEFAULT_QUERY.status,
+      status: this.statuses.find((status) => status === rawStatus) ?? DEFAULT_QUERY.status,
       sort: SORT_FIELDS.find((sort) => sort === rawSort) ?? DEFAULT_QUERY.sort,
-      order: rawOrder === 'asc' || rawOrder === 'desc' ? rawOrder : DEFAULT_QUERY.order,
     };
   }
 
@@ -374,48 +364,30 @@ export class QuestionBankPage {
   }
 
   private navigateWithQuery(query: QuestionListQuery, replaceUrl = false): void {
-    const queryParams = this.toQueryParams(query);
+    const queryParams = listParams(query, DEFAULT_QUERY);
     if (queryParamsEqual(this.route.snapshot.queryParams, queryParams)) {
       return;
     }
-    void this.router.navigate([], {
+    this.router.navigate([], {
       relativeTo: this.route,
       queryParams,
       replaceUrl,
     });
   }
 
-  private toQueryParams(query: QuestionListQuery): Params {
-    return {
-      ...(query.q ? { q: query.q } : {}),
-      ...(query.subjectId !== null ? { subjectId: query.subjectId } : {}),
-      ...(query.topic ? { topic: query.topic } : {}),
-      ...(query.difficulty ? { difficulty: query.difficulty } : {}),
-      ...(query.type ? { type: query.type } : {}),
-      ...(query.status !== DEFAULT_QUERY.status ? { status: query.status } : {}),
-      ...(query.page !== DEFAULT_QUERY.page ? { page: query.page } : {}),
-      ...(query.limit !== DEFAULT_QUERY.limit ? { limit: query.limit } : {}),
-      ...(query.sort !== DEFAULT_QUERY.sort ? { sort: query.sort } : {}),
-      ...(query.order !== DEFAULT_QUERY.order ? { order: query.order } : {}),
-    };
-  }
-
-  private async loadSubjects(): Promise<void> {
+  private loadSubjects(): void {
     this.subjectsError.set(null);
-    try {
-      const subjects = await firstValueFrom(
-        this.api.getSubjects().pipe(takeUntilDestroyed(this.destroyRef)),
-        { defaultValue: undefined },
-      );
-      if (!subjects) {
-        return;
-      }
-
-      this.subjects.set(subjects);
-      this.validateQueryTopics(this.query());
-    } catch (error: unknown) {
-      this.subjectsError.set(getListErrorMessage(error, 'Unable to load subjects. Please retry.'));
-    }
+    this.requests.run(this.api.getSubjects(), {
+      next: (subjects) => {
+        this.subjects.set(subjects);
+        this.validateQueryTopics(this.query());
+      },
+      error: (error) => {
+        this.subjectsError.set(
+          getListErrorMessage(error, 'Unable to load subjects. Please retry.'),
+        );
+      },
+    });
   }
 
   private getConfirmationData(
@@ -447,7 +419,7 @@ export class QuestionBankPage {
     }
   }
 
-  private async executeQuestionAction(action: ActiveQuestionAction): Promise<void> {
+  private executeQuestionAction(action: ActiveQuestionAction): void {
     if (this.activeAction()) {
       return;
     }
@@ -461,21 +433,12 @@ export class QuestionBankPage {
           ? this.api.unarchiveQuestion(action.question.id)
           : this.api.deleteQuestion(action.question.id);
 
-    try {
-      const completed = await firstValueFrom(
-        request$.pipe(map(() => true), takeUntilDestroyed(this.destroyRef)),
-        { defaultValue: false },
-      );
-      if (!completed) return;
-      this.completeQuestionAction(action);
-    } catch (error: unknown) {
-      if (!this.destroyRef.destroyed) await this.handleQuestionActionFailure(action, error);
-    } finally {
-      if (this.actionState()?.status === 'working') this.actionState.set(null);
-    }
+    this.requests.run(request$, {
+      next: () => this.completeQuestionAction(action),
+      error: (error) => this.handleQuestionActionFailure(action, error),
+    });
   }
-
-  private async handleQuestionActionFailure(action: ActiveQuestionAction, error: unknown): Promise<void> {
+  private handleQuestionActionFailure(action: ActiveQuestionAction, error: unknown): void {
     this.actionState.set(null);
     if (error instanceof ApiError && error.code === 'QUESTION_IN_USE') {
       this.actionMessage.set(
@@ -485,7 +448,7 @@ export class QuestionBankPage {
     }
 
     if (isUncertainApiFailure(error)) {
-      await this.verifyQuestionAction(action);
+      this.verifyQuestionAction(action);
       return;
     }
 
@@ -496,73 +459,67 @@ export class QuestionBankPage {
     );
   }
 
-  private async verifyQuestionAction(action: ActiveQuestionAction): Promise<void> {
+  private verifyQuestionAction(action: ActiveQuestionAction): void {
     this.actionState.set({ ...action, status: 'working' });
-    try {
-      const current = await firstValueFrom(
-        this.api.getQuestion(action.question.id).pipe(
-          takeUntilDestroyed(this.destroyRef),
-        ),
-        { defaultValue: undefined },
-      );
-      if (!current) {
-        return;
-      }
+    this.requests.run(this.api.getQuestion(action.question.id), {
+      next: (current) => {
+        if (!current) {
+          return;
+        }
 
-      if (action.action === 'delete') {
-        this.actionState.set({ ...action, status: 'retry' });
+        if (action.action === 'delete') {
+          this.actionState.set({ ...action, status: 'retry' });
+          this.actionMessage.set(
+            'The server confirms the question still exists. You can retry the confirmed deletion.',
+          );
+          return;
+        }
+
+        const targetStatus = action.action === 'archive' ? 'archived' : 'active';
+        if (current.status === targetStatus) {
+          this.completeQuestionAction(action);
+          return;
+        }
+
+        if (current.status === action.question.status) {
+          this.actionState.set({ ...action, status: 'retry' });
+          this.actionMessage.set(
+            'The server confirms the question is unchanged. You can retry the confirmed action.',
+          );
+          return;
+        }
+
+        this.actionState.set({ ...action, status: 'uncertain' });
         this.actionMessage.set(
-          'The server confirms the question still exists. You can retry the confirmed deletion.',
+          'The question status changed while this action was being checked. Refresh the list before taking another action.',
         );
-        return;
-      }
-
-      const targetStatus = action.action === 'archive' ? 'archived' : 'active';
-      if (current.status === targetStatus) {
-        this.completeQuestionAction(action);
-        return;
-      }
-
-      if (current.status === action.question.status) {
-        this.actionState.set({ ...action, status: 'retry' });
+      },
+      error: (error) => {
+        if (action.action === 'delete' && error instanceof ApiError && error.status === 404) {
+          this.completeQuestionAction(action);
+          return;
+        }
+        this.actionState.set({ ...action, status: 'uncertain' });
         this.actionMessage.set(
-          'The server confirms the question is unchanged. You can retry the confirmed action.',
+          'The action outcome could not be verified. Check the connection and verify the question status before retrying.',
         );
-        return;
-      }
-
-      this.actionState.set({ ...action, status: 'uncertain' });
-      this.actionMessage.set(
-        'The question status changed while this action was being checked. Refresh the list before taking another action.',
-      );
-    } catch (error: unknown) {
-      if (
-        action.action === 'delete' &&
-        error instanceof ApiError &&
-        error.status === 404
-      ) {
-        this.completeQuestionAction(action);
-        return;
-      }
-      this.actionState.set({ ...action, status: 'uncertain' });
-      this.actionMessage.set(
-        'The action outcome could not be verified. Check the connection and verify the question status before retrying.',
-      );
-    } finally {
-      if (this.actionState()?.status === 'working') this.actionState.set(null);
-    }
+      },
+      finalize: () => {
+        if (this.actionState()?.status === 'working') this.actionState.set(null);
+      },
+    });
   }
 
   private completeQuestionAction(action: ActiveQuestionAction): void {
     this.actionState.set(null);
-    this.actionMessage.set( // Show a success message based on the action performed
+    this.actionMessage.set(
+      // Show a success message based on the action performed
       action.action === 'delete'
         ? 'Question deleted.'
         : action.action === 'archive'
           ? 'Question archived.'
           : 'Question restored.',
     );
-    void this.loadQuestions(this.query()); // Refresh the question list to reflect the changes made by the action
+    this.questionRequests.next(this.query()); // Refresh the question list to reflect the changes made by the action
   }
-
 }

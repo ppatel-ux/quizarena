@@ -107,7 +107,7 @@
           <th mat-header-cell *matHeaderCellDef>Availability</th>
           <td mat-cell *matCellDef="let exam">
             <span class="availability" [class]="'availability availability-' + exam.state">
-              {{ stateLabel(exam) }}
+              {{ exam.state | titlecase }}
             </span>
           </td>
         </ng-container>

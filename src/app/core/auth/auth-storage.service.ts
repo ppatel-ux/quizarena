@@ -1,6 +1,5 @@
 import { Service } from '@angular/core';
-import { isRecord, isDateString } from '../models/api-validation';
-import type { SessionReadResult, SessionStorageResult, StoredSession } from '../models/auth.models';
+import { isStoredSession, StoredSession } from '../models/auth.models';
 
 const AUTH_SESSION_STORAGE_KEY = 'quizarena:auth:session';
 
@@ -15,61 +14,42 @@ export class AuthStorageService {
     }
   }
 
-  readSession(): SessionReadResult {
+  readSession(): StoredSession | null {
     let rawSession: string | null;
     try {
       rawSession = sessionStorage.getItem(AUTH_SESSION_STORAGE_KEY);
     } catch {
-      return { status: 'error', message: 'Unable to access stored session.' };
+      throw new Error('Unable to access stored session.');
     }
-    if (rawSession === null) return { status: 'missing' };
+    if (rawSession === null) return null;
 
     try {
       const parsed: unknown = JSON.parse(rawSession);
-      if (this.isStoredSession(parsed)) {
-        const { accessToken, expiresAt } = parsed;
-        return { status: 'found', session: { accessToken, expiresAt } };
-      }
+      if (isStoredSession(parsed)) return parsed;
     } catch {
       // Invalid JSON is handled like any other invalid session data.
     }
-    return this.removeInvalidSession();
+    if (!this.removeSession()) {
+      throw new Error('Invalid session found, but unable to remove it.');
+    }
+    return null;
   }
 
-  writeSession(session: StoredSession): SessionStorageResult {
-    if (!this.isStoredSession(session)) {
-      return { success: false, message: 'Invalid session data.' };
-    }
-
-    const { accessToken, expiresAt } = session;
+  writeSession(session: StoredSession): boolean {
     try {
-      sessionStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify({ accessToken, expiresAt }));
-      return { success: true };
+      sessionStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(session));
+      return true;
     } catch {
-      return { success: false, message: 'Unable to persist authentication session.' };
+      return false;
     }
   }
 
-  removeSession(): SessionStorageResult {
+  removeSession(): boolean {
     try {
       sessionStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
-      return { success: true };
+      return true;
     } catch {
-      return { success: false, message: 'Unable to remove authentication session.' };
+      return false;
     }
-  }
-
-  private isStoredSession(value: unknown): value is StoredSession {
-    return isRecord(value) &&
-      typeof value['accessToken'] === 'string' &&
-      value['accessToken'].trim().length > 0 &&
-      isDateString(value['expiresAt']);
-  }
-
-  private removeInvalidSession(): SessionReadResult {
-    const result = this.removeSession();
-    return result.success
-      ? { status: 'invalid' }
-      : { status: 'error', message: 'Invalid session found, but unable to remove it.' };
   }
 }

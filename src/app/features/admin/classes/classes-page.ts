@@ -1,3 +1,6 @@
+import { of, forkJoin, switchMap, EMPTY, Observable } from 'rxjs';
+
+import { PageRequests } from '../../../core/http/page-requests';
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import {
   FormControl,
@@ -12,15 +15,19 @@ import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { firstValueFrom, Observable } from 'rxjs';
+
 import { AuthUser } from '../../../core/models/auth.models';
 import { ApiError } from '../../../core/models/api-error.model';
 import { NotificationService } from '../../../core/services/notification.service';
 import { closeDialogOnDestroy } from '../../../core/dialogs/page-dialog';
 import { ConfirmationDialogData } from '../../../core/models/confirmation-dialog.model';
 import { ConfirmationDialog } from '../../../core/dialogs/confirmation-dialog';
-import { ClassDetail, ClassSummary, hasActiveAssignedTeacher, Student } from '../../../core/models/class.model';
+import {
+  ClassDetail,
+  ClassSummary,
+  hasActiveAssignedTeacher,
+  Student,
+} from '../../../core/models/class.model';
 import { ClassesApiService } from './classes-api.service';
 
 @Component({
@@ -37,6 +44,7 @@ import { ClassesApiService } from './classes-api.service';
   styleUrl: './classes-page.scss',
 })
 export class ClassesPage {
+  private readonly requests = new PageRequests();
   private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(ClassesApiService);
   private readonly dialog = inject(MatDialog);
@@ -59,7 +67,8 @@ export class ClassesPage {
   readonly visibleStudents = computed(() => {
     const search = this.studentSearch().trim().toLowerCase();
     return (this.selected()?.students ?? []).filter(
-      (student) => student.name.toLowerCase().includes(search) || student.email.toLowerCase().includes(search),
+      (student) =>
+        student.name.toLowerCase().includes(search) || student.email.toLowerCase().includes(search),
     );
   });
   readonly teachers = signal<AuthUser[]>([]);
@@ -84,34 +93,37 @@ export class ClassesPage {
     this.load();
   }
 
-  async load(id?: number) {
+  load(id?: number) {
     if (this.destroyRef.destroyed) return;
     this.busy.set(true);
     this.error.set('');
-    try {
-      if (!id) {
-        const [classes, teachers, students] = await Promise.all([
-          this.api.list(this.destroyRef),
-          this.api.people('teacher', this.destroyRef),
-          this.api.people('student', this.destroyRef),
-        ]);
+    const request = id ? this.api.get(id) : this.loadClassDirectory();
+    this.requests.run(request, {
+      next: (detail) => {
+        if (detail) this.showClass(detail);
+        else this.selected.set(null);
+      },
+      error: (error) =>
+        this.error.set(error instanceof ApiError ? error.message : 'Unable to load classes.'),
+      finalize: () => this.busy.set(false),
+    });
+  }
+
+  private loadClassDirectory() {
+    return forkJoin({
+      classes: this.api.list(),
+      teachers: this.api.people('teacher'),
+      students: this.api.people('student'),
+    }).pipe(
+      switchMap(({ classes, teachers, students }) => {
         this.classes.set(classes);
         this.searchClasses('');
         this.teachers.set(teachers);
         this.available.set(students);
-      }
-      const classId = id ?? this.classes()[0]?.id;
-      if (!classId) {
-        this.selected.set(null);
-        return;
-      }
-      this.showClass(await firstValueFrom(this.api.get(classId).pipe(takeUntilDestroyed(this.destroyRef))));
-    } catch (error) {
-      if (this.destroyRef.destroyed) return;
-      this.error.set(error instanceof ApiError ? error.message : 'Unable to load classes.');
-    } finally {
-      this.busy.set(false);
-    }
+        const firstClass = classes[0];
+        return firstClass ? this.api.get(firstClass.id) : of(null);
+      }),
+    );
   }
 
   private showClass(detail: ClassDetail) {
@@ -153,57 +165,59 @@ export class ClassesPage {
 
   teachersChanged(group: ClassDetail): boolean {
     const selectedIds = this.teacherIds.value;
-    return selectedIds.length !== group.teacherIds.length ||
-      selectedIds.some((id) => !group.teacherIds.includes(id));
+    return (
+      selectedIds.length !== group.teacherIds.length ||
+      selectedIds.some((id) => !group.teacherIds.includes(id))
+    );
   }
 
-  async create(form: FormGroupDirective) {
+  create(form: FormGroupDirective) {
     this.name.setValue(this.name.value.trim());
     this.name.markAsTouched();
     if (this.name.invalid || this.busy() || this.error()) return;
 
     this.busy.set(true);
-    try {
-      const created = await firstValueFrom(this.api.create(this.name.value).pipe(takeUntilDestroyed(this.destroyRef)));
-      form.resetForm();
-      this.notifications.success('Class created.');
-      this.classes.update((items) =>
-        [...items, created].sort((a, b) => a.name.localeCompare(b.name)),
-      );
-      this.classSearch.set('');
-      const index = this.classes().findIndex((group) => group.id === created.id);
-      this.classPage.set(Math.floor(index / this.classPageSize));
-      this.showClass(created);
-    } catch (error) {
-      if (this.destroyRef.destroyed) return;
-      if (
-        error instanceof ApiError &&
-        (error.fieldErrors?.['name'] || error.code === 'CLASS_NAME_TAKEN')
-      ) {
-        this.name.setErrors({
-          server: error.fieldErrors?.['name'] || 'This class name is already used.',
-        });
-      } else {
-        this.notifications.error(
-          error instanceof ApiError ? error.message : 'Unable to create class.',
+    this.requests.run(this.api.create(this.name.value), {
+      next: (created) => {
+        form.resetForm();
+        this.notifications.success('Class created.');
+        this.classes.update((items) =>
+          [...items, created].sort((a, b) => a.name.localeCompare(b.name)),
         );
-      }
-    } finally {
-      this.busy.set(false);
-    }
+        this.classSearch.set('');
+        const index = this.classes().findIndex((group) => group.id === created.id);
+        this.classPage.set(Math.floor(index / this.classPageSize));
+        this.showClass(created);
+      },
+      error: (error) => {
+        if (
+          error instanceof ApiError &&
+          (error.fieldErrors?.['name'] || error.code === 'CLASS_NAME_TAKEN')
+        ) {
+          this.name.setErrors({
+            server: error.fieldErrors?.['name'] || 'This class name is already used.',
+          });
+        } else {
+          this.notifications.error(
+            error instanceof ApiError ? error.message : 'Unable to create class.',
+          );
+        }
+      },
+      finalize: () => this.busy.set(false),
+    });
   }
 
-  async assignTeachers(group: ClassDetail) {
+  assignTeachers(group: ClassDetail) {
     if (this.busy() || !this.teachersChanged(group)) return;
     const ids = this.teacherIds.value;
     if (!this.validateTeacherAssignment(group, ids)) return;
-    const names = this.teacherOptions()
-      .filter((t) => ids.includes(t.id))
-      .map((t) => this.personLabel(t, this.teacherOptions()));
+    const names = this.selectedTeachers().map((teacher) =>
+      this.personLabel(teacher, this.teacherOptions()),
+    );
     const message = names.length
       ? 'Assign ' + names.join(', ') + ' to ' + group.name + '?'
       : 'Remove all teachers from ' + group.name + '?';
-    await this.confirm(
+    this.confirmAndUpdateClass(
       'Save teachers',
       message,
       this.api.assignTeachers(group.id, ids),
@@ -211,7 +225,7 @@ export class ClassesPage {
     );
   }
 
-  async removeTeacher(group: ClassDetail, teacher: AuthUser) {
+  removeTeacher(group: ClassDetail, teacher: AuthUser) {
     if (this.busy()) return;
     const ids = this.teacherIds.value.filter((id) => id !== teacher.id);
 
@@ -222,7 +236,7 @@ export class ClassesPage {
     }
 
     if (!this.validateTeacherAssignment(group, ids)) return;
-    await this.confirm(
+    this.confirmAndUpdateClass(
       'Remove teacher',
       'Remove ' + this.personLabel(teacher, this.teacherOptions()) + ' from ' + group.name + '?',
       this.api.assignTeachers(group.id, ids),
@@ -238,98 +252,108 @@ export class ClassesPage {
     return true;
   }
 
-  async deleteClass(group: ClassDetail) {
+  deleteClass(group: ClassDetail) {
     if (this.busy() || group.studentCount) return;
 
-    const confirmed = await this.askConfirmation(
+    const deletion = this.confirmRequest(
       'Delete class',
       `Delete ${group.name}? This cannot be undone.`,
+      this.api.delete(group.id),
       true,
     );
-    if (!confirmed || this.destroyRef.destroyed || this.busy()) return;
+    this.requests.run(deletion, {
+      next: () => {
+        this.busy.set(false);
+        this.classes.update((items) => items.filter((item) => item.id !== group.id));
+        this.selected.set(null);
+        this.studentSearch.set('');
+        this.searchClasses('');
+        this.teacherIds.reset();
+        this.student.reset();
+        this.notifications.success('Class deleted.');
 
-    this.busy.set(true);
-    try {
-      await firstValueFrom(this.api.delete(group.id).pipe(takeUntilDestroyed(this.destroyRef)));
-      this.classes.update(items => items.filter(item => item.id !== group.id));
-      this.selected.set(null);
-      this.studentSearch.set('');
-      this.searchClasses('');
-      this.teacherIds.reset();
-      this.student.reset();
-      this.notifications.success('Class deleted.');
-
-      const nextClass = this.classes()[0];
-      if (nextClass) await this.load(nextClass.id);
-    } catch (error) {
-      if (this.destroyRef.destroyed) return;
-      this.notifications.error(error instanceof ApiError ? error.message : 'Unable to delete class.');
-      if (error instanceof ApiError && error.code === 'CLASS_NOT_EMPTY') {
-        await this.load(group.id);
-      }
-    } finally {
-      this.busy.set(false);
-    }
+        const nextClass = this.classes()[0];
+        if (nextClass) this.load(nextClass.id);
+      },
+      error: (error) => {
+        this.busy.set(false);
+        this.notifications.error(
+          error instanceof ApiError ? error.message : 'Unable to delete class.',
+        );
+        if (error instanceof ApiError && error.code === 'CLASS_NOT_EMPTY') this.load(group.id);
+      },
+    });
   }
 
-  async addStudent(group: ClassDetail) {
+  addStudent(group: ClassDetail) {
     const student = this.student.value;
     if (!student?.active || !this.hasActiveTeacher(group)) return;
-    const saved = await this.confirm(
+    this.confirmAndUpdateClass(
       'Add student',
       'Add ' + this.personLabel(student, this.available()) + ' to ' + group.name + '?',
       this.api.addStudent(group.id, student.id),
+      false,
+      () => this.available.update((items) => items.filter((item) => item.id !== student.id)),
     );
-    if (saved) this.available.update((items) => items.filter((item) => item.id !== student.id));
   }
 
-  async removeStudent(group: ClassDetail, student: Student) {
-    const saved = await this.confirm(
+  removeStudent(group: ClassDetail, student: Student) {
+    this.confirmAndUpdateClass(
       'Remove student',
       'Remove ' + this.personLabel(student, group.students) + ' from ' + group.name + '?',
       this.api.removeStudent(group.id, student.id),
       true,
+      () => {
+        if (student.active)
+          this.available.update((items) =>
+            [...items, student].sort((a, b) => a.name.localeCompare(b.name)),
+          );
+      },
     );
-    if (saved && student.active)
-      this.available.update((items) =>
-        [...items, student].sort((a, b) => a.name.localeCompare(b.name)),
-      );
   }
 
-  private askConfirmation(action: string, message: string, destructive: boolean) {
+  private confirmRequest<T>(
+    action: string,
+    message: string,
+    request: Observable<T>,
+    destructive: boolean,
+  ) {
     const dialog = closeDialogOnDestroy(
       this.dialog.open<ConfirmationDialog, ConfirmationDialogData, boolean>(ConfirmationDialog, {
         data: { title: action, message, confirmLabel: action, destructive },
       }),
       this.destroyRef,
     );
-    return firstValueFrom(
-      dialog.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)),
-      { defaultValue: false },
+    return dialog.afterClosed().pipe(
+      switchMap((confirmed) => {
+        if (!confirmed || this.busy()) return EMPTY;
+        this.busy.set(true);
+        return request;
+      }),
     );
   }
 
-  private async confirm(action: string, message: string, request: Observable<ClassDetail>, destructive = false) {
-    const confirmed = await this.askConfirmation(action, message, destructive);
-    if (!confirmed || this.destroyRef.destroyed) return;
-
-    this.busy.set(true);
-    try {
-      const updated = await firstValueFrom(request.pipe(takeUntilDestroyed(this.destroyRef)));
-      this.showClass(updated);
-      this.notifications.success('Class updated.');
-      return updated;
-    } catch (error) {
-      if (this.destroyRef.destroyed) return;
-      this.notifications.error(
-        error instanceof ApiError ? error.message : 'Unable to update class.',
-      );
-      if (error instanceof ApiError && error.code === 'STUDENT_IN_ANOTHER_CLASS') {
-        await this.load();
-      }
-      return;
-    } finally {
-      this.busy.set(false);
-    }
+  private confirmAndUpdateClass(
+    action: string,
+    message: string,
+    request: Observable<ClassDetail>,
+    destructive = false,
+    onSaved?: () => void,
+  ) {
+    this.requests.run(this.confirmRequest(action, message, request, destructive), {
+      next: (updated) => {
+        this.busy.set(false);
+        this.showClass(updated);
+        this.notifications.success('Class updated.');
+        onSaved?.();
+      },
+      error: (error) => {
+        this.busy.set(false);
+        this.notifications.error(
+          error instanceof ApiError ? error.message : 'Unable to update class.',
+        );
+        if (error instanceof ApiError && error.code === 'STUDENT_IN_ANOTHER_CLASS') this.load();
+      },
+    });
   }
 }

@@ -1,14 +1,12 @@
-@if (authState().status === 'authenticated') {
-  <a class="skip-link" href="#main-content">
-    Skip to main content
-  </a>
+@if (currentUser(); as user) {
+  <a class="skip-link" href="#main-content"> Skip to main content </a>
 
   <div class="app-shell">
     <mat-toolbar class="app-toolbar">
       <a class="brand" routerLink="/">QuizArena</a>
 
       <nav class="role-navigation" aria-label="Application navigation">
-        @for (item of navigationItems(); track item.path) {
+        @for (item of roleNavigation[user.role]; track item.path) {
           <a
             mat-button
             [routerLink]="item.path"
@@ -20,89 +18,89 @@
         }
       </nav>
 
-      @if (currentUser(); as user) {
-        <div class="toolbar-actions">
-          <button
-            mat-icon-button
-            type="button"
-            class="toolbar-icon-button"
-            aria-label="Toggle dark theme"
-            [attr.aria-pressed]="isDarkTheme()"
-            [title]="themeButtonText()"
-            (click)="toggleTheme()"
+      <div class="toolbar-actions">
+        <button
+          mat-icon-button
+          type="button"
+          class="toolbar-icon-button"
+          aria-label="Toggle dark theme"
+          [attr.aria-pressed]="isDarkTheme()"
+          [title]="themeButtonText()"
+          (click)="toggleTheme()"
+        >
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
           >
-            <svg
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              @if (isDarkTheme()) {
-                <circle cx="12" cy="12" r="4" />
-                <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
-              } @else {
-                <path d="M20.9 13.35A9 9 0 0 1 10.65 3.1 9 9 0 1 0 20.9 13.35Z" />
-              }
-            </svg>
-          </button>
+            @if (isDarkTheme()) {
+              <circle cx="12" cy="12" r="4" />
+              <path
+                d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"
+              />
+            } @else {
+              <path d="M20.9 13.35A9 9 0 0 1 10.65 3.1 9 9 0 1 0 20.9 13.35Z" />
+            }
+          </svg>
+        </button>
 
-          <button
-            mat-icon-button
-            type="button"
-            class="toolbar-icon-button profile-button"
-            aria-label="Account information"
-            [matTooltip]="user.name + '\n' + user.email + '\n' + roleLabel()"
-            matTooltipClass="qa-profile-tooltip"
-            matTooltipPosition="below"
-            #profileTooltip="matTooltip"
-            (click)="profileTooltip.show()"
+        <button
+          mat-icon-button
+          type="button"
+          class="toolbar-icon-button profile-button"
+          aria-label="Account information"
+          [matTooltip]="user.name + '\n' + user.email + '\n' + roleLabels[user.role]"
+          matTooltipClass="qa-profile-tooltip"
+          matTooltipPosition="below"
+          #profileTooltip="matTooltip"
+          (click)="profileTooltip.show()"
+        >
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
           >
-            <svg
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <circle cx="12" cy="9" r="3" />
-              <path d="M5.5 19a6.5 6.5 0 0 1 13 0" />
-            </svg>
-          </button>
+            <circle cx="12" cy="12" r="10" />
+            <circle cx="12" cy="9" r="3" />
+            <path d="M5.5 19a6.5 6.5 0 0 1 13 0" />
+          </svg>
+        </button>
 
-          <button
-            mat-icon-button
-            type="button"
-            class="toolbar-icon-button"
-            aria-label="Sign out"
-            title="Sign out"
-            (click)="logout()"
+        <button
+          mat-icon-button
+          type="button"
+          class="toolbar-icon-button"
+          aria-label="Sign out"
+          title="Sign out"
+          (click)="logout()"
+        >
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
           >
-            <svg
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M9 12h12m-5-5 5 5-5 5" />
-            </svg>
-          </button>
-        </div>
-      }
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M9 12h12m-5-5 5 5-5 5" />
+          </svg>
+        </button>
+      </div>
     </mat-toolbar>
 
     <main class="app-content" id="main-content" tabindex="-1" #content>
@@ -117,12 +115,7 @@
 } @else if (authState().status === 'unavailable') {
   <main class="session-status" role="alert">
     <h1>Session verification unavailable</h1>
-    <p>
-      Your session could not be verified. Your stored session has not
-      been discarded.
-    </p>
-    <button mat-flat-button type="button" (click)="retrySession()">
-      Retry
-    </button>
+    <p>Your session could not be verified. Your stored session has not been discarded.</p>
+    <button mat-flat-button type="button" (click)="retrySession()">Retry</button>
   </main>
 }

@@ -1,3 +1,4 @@
+import { from, map } from 'rxjs';
 import { Routes } from '@angular/router';
 
 import { canDeactivateGuard } from '../../core/guards/can-deactivate.guard';
@@ -8,7 +9,9 @@ export const TEACHER_ROUTES: Routes = [
     title: 'Question bank | QuizArena',
     data: { title: 'Teacher question bank' },
     loadComponent: () =>
-      import('./question-bank/question-bank-page').then(module => module.QuestionBankPage)
+      from(import('./question-bank/question-bank-page')).pipe(
+        map((module) => module.QuestionBankPage),
+      ),
   },
   {
     path: 'question-bank/new',
@@ -16,7 +19,9 @@ export const TEACHER_ROUTES: Routes = [
     data: { title: 'Create question' },
     canDeactivate: [canDeactivateGuard],
     loadComponent: () =>
-      import('./question-bank/question-editor-page').then(module => module.QuestionEditorPage)
+      from(import('./question-bank/question-editor-page')).pipe(
+        map((module) => module.QuestionEditorPage),
+      ),
   },
   {
     path: 'question-bank/:questionId/edit',
@@ -24,14 +29,16 @@ export const TEACHER_ROUTES: Routes = [
     data: { title: 'Edit question' },
     canDeactivate: [canDeactivateGuard],
     loadComponent: () =>
-      import('./question-bank/question-editor-page').then(module => module.QuestionEditorPage)
+      from(import('./question-bank/question-editor-page')).pipe(
+        map((module) => module.QuestionEditorPage),
+      ),
   },
   {
     path: 'exams',
     title: 'Exams | QuizArena',
     data: { title: 'Teacher exams' },
     loadComponent: () =>
-      import('./exams/teacher-exams-page').then(module => module.TeacherExamsPage)
+      from(import('./exams/teacher-exams-page')).pipe(map((module) => module.TeacherExamsPage)),
   },
   {
     path: 'exams/create',
@@ -39,7 +46,7 @@ export const TEACHER_ROUTES: Routes = [
     data: { title: 'Create exam' },
     canDeactivate: [canDeactivateGuard],
     loadComponent: () =>
-      import('./exams/exam-builder-page').then(module => module.ExamBuilderPage)
+      from(import('./exams/exam-builder-page')).pipe(map((module) => module.ExamBuilderPage)),
   },
   {
     path: 'exams/:examId/edit',
@@ -47,12 +54,12 @@ export const TEACHER_ROUTES: Routes = [
     data: { title: 'Edit exam' },
     canDeactivate: [canDeactivateGuard],
     loadComponent: () =>
-      import('./exams/exam-builder-page').then(module => module.ExamBuilderPage)
+      from(import('./exams/exam-builder-page')).pipe(map((module) => module.ExamBuilderPage)),
   },
   {
     path: 'exams/:examId/results',
     title: 'Exam results | QuizArena',
     loadComponent: () =>
-      import('./exams/exam-results-page').then(module => module.ExamResultsPage)
-  }
+      from(import('./exams/exam-results-page')).pipe(map((module) => module.ExamResultsPage)),
+  },
 ];

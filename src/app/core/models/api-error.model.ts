@@ -12,7 +12,6 @@ export class ApiError extends Error {
     message: string,
     readonly kind: ApiErrorKind,
     readonly fieldErrors?: Readonly<Record<string, string>>,
-    readonly details?: unknown
   ) {
     super(message);
     this.name = 'ApiError';

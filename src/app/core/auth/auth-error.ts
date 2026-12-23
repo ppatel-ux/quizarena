@@ -18,11 +18,12 @@ export function getAuthRejectionReason(error: unknown): RejectedSessionReason | 
   }
 }
 
-export function isAuthenticationFailure(error: unknown): error is ApiError {
+export function isAuthenticationFailure(error: unknown): boolean {
   return getAuthRejectionReason(error) !== null;
 }
 
 export function isAuthenticationOrForbiddenError(error: unknown): boolean {
-  return isAuthenticationFailure(error) ||
-    (error instanceof ApiError && error.code === 'FORBIDDEN');
+  return (
+    isAuthenticationFailure(error) || (error instanceof ApiError && error.code === 'FORBIDDEN')
+  );
 }

@@ -1,8 +1,8 @@
+import { Observable, map, catchError, of, finalize, shareReplay } from 'rxjs';
 import { closeDialogOnDestroy } from '../../../core/dialogs/page-dialog';
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Service, inject } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { firstValueFrom } from 'rxjs';
 
 import { AuthService } from '../../../core/auth/auth.service';
 import { ConfirmationDialog } from '../../../core/dialogs/confirmation-dialog';
@@ -17,7 +17,7 @@ export class UnsavedChangesProtectionService {
 
   private shouldWarn: () => boolean = () => false;
   private dialogData: ConfirmationDialogData | null = null;
-  private pendingDecision: Promise<boolean> | null = null;
+  private pendingDecision: Observable<boolean> | null = null;
   private bypassProtection = false;
   private beforeUnloadRegistered = false;
 
@@ -38,7 +38,7 @@ export class UnsavedChangesProtectionService {
     this.dialogData = dialogData;
   }
 
-  canDeactivate(): boolean | Promise<boolean> {
+  canDeactivate(): boolean | Observable<boolean> {
     if (!this.shouldProtect() || !this.dialogData) {
       return true;
     }
@@ -46,24 +46,27 @@ export class UnsavedChangesProtectionService {
       return this.pendingDecision;
     }
 
-    const dialogRef = closeDialogOnDestroy(this.dialog.open<ConfirmationDialog, ConfirmationDialogData, boolean>(
-      ConfirmationDialog,
-      {
+    const dialogRef = closeDialogOnDestroy(
+      this.dialog.open<ConfirmationDialog, ConfirmationDialogData, boolean>(ConfirmationDialog, {
         data: this.dialogData,
         ariaLabelledBy: 'confirmation-dialog-title',
         autoFocus: 'dialog',
         maxWidth: 'min(480px, calc(100vw - 32px))',
-      },
-    ), this.destroyRef);
+      }),
+      this.destroyRef,
+    );
 
-    this.pendingDecision = firstValueFrom(dialogRef.afterClosed(), { defaultValue: false })
-      .then(leave => {
+    this.pendingDecision = dialogRef.afterClosed().pipe(
+      map((leave) => {
         if (leave) this.allowLeaving();
         return leave === true;
-      })
-      .catch(() => false)
-      .finally(() => { this.pendingDecision = null; });
-
+      }),
+      catchError(() => of(false)),
+      finalize(() => {
+        this.pendingDecision = null;
+      }),
+      shareReplay({ bufferSize: 1, refCount: false }),
+    );
     return this.pendingDecision;
   }
 

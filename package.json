@@ -5,6 +5,7 @@
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
+    "check:reactive": "node scripts/check-reactive.cjs",
     "watch": "ng build --watch --configuration development"
   },
   "private": true,

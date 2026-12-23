@@ -548,9 +548,8 @@ export class AttemptStateService {
   }
 
   private notifyRecoveryStateChanged(): void {
-    this._revision.update((revision) => revision + 1); // Increment the revision signal to indicate a change in recovery state
-    // revision signal is used to notify subscribers that the recovery state has changed, allowing them to react accordingly.
-    this.recoveryChangesSubject.next(this._revision()); // Notify subscribers that the recovery state has changed by emitting the new revision value
+    this._revision.update((revision) => revision + 1);
+    this.recoveryChangesSubject.next(this._revision());
   }
 
   private getEditableQuestion(questionId: number): AttemptQuestion | null {

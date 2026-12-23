@@ -1,8 +1,21 @@
-import { ClassSummary } from '../../../core/models/class.model';
-import type { SortOrder } from '../../../core/models/pagination.model';
-import { DatePipe, TitleCasePipe } from '@angular/common';
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import {
+  map,
+  distinctUntilChanged,
+  debounceTime,
+  Subject,
+  switchMap,
+  catchError,
+  EMPTY,
+  finalize,
+  tap,
+} from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+
+import { PageRequests } from '../../../core/http/page-requests';
+import { ClassSummary } from '../../../core/models/class.model';
+import { DatePipe, TitleCasePipe } from '@angular/common';
+import { Component, computed, inject, signal } from '@angular/core';
+
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -11,15 +24,14 @@ import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
-import { queryParamsEqual } from '../../../core/routing/query-params';
-import { parsePositiveInteger } from '../../../core/models/api-validation';
-import { ActivatedRoute, ParamMap, Params, Router, RouterLink } from '@angular/router';
 import {
-  debounceTime,
-  distinctUntilChanged,
-  firstValueFrom,
-  map,
-} from 'rxjs';
+  listParams,
+  PAGE_SIZES,
+  queryParamsEqual,
+  readListParams,
+} from '../../../core/routing/query-params';
+import { parsePositiveInteger } from '../../../core/models/api-validation';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 
 import { getListErrorMessage } from '../../../core/models/api-error.model';
 import { TeacherExamsApiService } from './teacher-exams-api.service';
@@ -43,7 +55,6 @@ const DEFAULT_QUERY: TeacherExamListQuery = {
   order: 'desc',
 };
 
-const PAGE_SIZES = [10, 25, 50, 100] as const;
 const STATUSES: readonly TeacherExamStatusFilter[] = ['all', 'draft', 'published'];
 const STATES: readonly TeacherExamState[] = ['draft', 'upcoming', 'open', 'closed'];
 const SORT_FIELDS: readonly TeacherExamSortField[] = [
@@ -53,10 +64,6 @@ const SORT_FIELDS: readonly TeacherExamSortField[] = [
   'closesAt',
   'title',
 ];
-
-function isExamSortField(value: string): value is TeacherExamSortField {
-  return SORT_FIELDS.some((field) => field === value);
-}
 
 @Component({
   selector: 'app-teacher-exams-page',
@@ -77,11 +84,11 @@ function isExamSortField(value: string): value is TeacherExamSortField {
   styleUrl: './teacher-exams-page.scss',
 })
 export class TeacherExamsPage {
+  private readonly requests = new PageRequests();
   private readonly api = inject(TeacherExamsApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly destroyRef = inject(DestroyRef);
-  private loadRequestVersion = 0;
+  private readonly examRequests = new Subject<TeacherExamListQuery>();
 
   protected readonly searchControl = new FormControl('', { nonNullable: true });
   protected readonly statusControl = new FormControl<TeacherExamStatusFilter>('all', {
@@ -116,18 +123,26 @@ export class TeacherExamsPage {
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly classesError = signal<string | null>(null);
 
-  protected readonly listQueryParams = computed(() => this.toQueryParams(this.query()));
+  protected readonly listQueryParams = computed(() => listParams(this.query(), DEFAULT_QUERY));
 
   constructor() {
+    // Changing filters cancels the previous list request.
+    this.examRequests
+      .pipe(
+        switchMap((query) => this.loadExams(query)),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+
     this.route.queryParamMap
       .pipe(
         map((params) => this.readQuery(params)),
         distinctUntilChanged<TeacherExamListQuery>(queryParamsEqual),
-        takeUntilDestroyed(this.destroyRef),
+        takeUntilDestroyed(),
       )
       .subscribe((query) => {
         this.acceptQuery(query);
-        void this.loadExams(query);
+        this.examRequests.next(query);
       });
 
     this.searchControl.valueChanges
@@ -135,27 +150,27 @@ export class TeacherExamsPage {
         debounceTime(350),
         map((value) => value.trim()),
         distinctUntilChanged(),
-        takeUntilDestroyed(this.destroyRef),
+        takeUntilDestroyed(),
       )
       .subscribe((q) => this.navigateWithQuery({ ...this.query(), q, page: 1 }, true));
 
     this.statusControl.valueChanges
-      .pipe(distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
+      .pipe(distinctUntilChanged(), takeUntilDestroyed())
       .subscribe((status) => this.navigateWithQuery({ ...this.query(), status, page: 1 }));
 
     this.stateControl.valueChanges
-      .pipe(distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
+      .pipe(distinctUntilChanged(), takeUntilDestroyed())
       .subscribe((state) => this.navigateWithQuery({ ...this.query(), state, page: 1 }));
 
     this.classControl.valueChanges
-      .pipe(distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
+      .pipe(distinctUntilChanged(), takeUntilDestroyed())
       .subscribe((classId) => this.navigateWithQuery({ ...this.query(), classId, page: 1 }));
 
     this.loadClasses();
   }
 
   protected retry(): void {
-    void this.loadExams(this.query());
+    this.examRequests.next(this.query());
   }
 
   protected retryClasses(): void {
@@ -171,23 +186,14 @@ export class TeacherExamsPage {
   }
 
   protected onSort(sort: Sort): void {
-    if (!isExamSortField(sort.active)) {
-      return;
-    }
-    const order: SortOrder = sort.direction === 'asc' ? 'asc' : 'desc';
+    const field = SORT_FIELDS.find((field) => field === sort.active);
+    if (!field) return;
     this.navigateWithQuery({
       ...this.query(),
-      sort: sort.active,
-      order,
+      sort: field,
+      order: sort.direction || 'desc',
       page: 1,
     });
-  }
-
-  protected stateLabel(exam: TeacherExamSummary): string {
-    if (exam.state === 'draft') {
-      return 'Draft';
-    }
-    return exam.state === 'upcoming' ? 'Upcoming' : exam.state === 'open' ? 'Open' : 'Closed';
   }
 
   protected classNames(exam: TeacherExamSummary): string {
@@ -196,57 +202,39 @@ export class TeacherExamsPage {
       : 'No classes';
   }
 
-  private async loadExams(query: TeacherExamListQuery): Promise<void> {
-    const requestVersion = ++this.loadRequestVersion;
+  private loadExams(query: TeacherExamListQuery) {
     this.isLoading.set(true);
     this.errorMessage.set(null);
 
-    try {
-      const response = await firstValueFrom(
-        this.api.getExams(query).pipe(takeUntilDestroyed(this.destroyRef)),
-      );
-      if (requestVersion !== this.loadRequestVersion) {
-        return;
-      }
-      if (response.meta.page > response.meta.totalPages) {
-        this.navigateWithQuery(
-          { ...query, page: response.meta.totalPages },
-          true,
-        );
-        return;
-      }
+    return this.api.getExams(query).pipe(
+      tap((response) => {
+        if (response.meta.page > response.meta.totalPages) {
+          this.navigateWithQuery({ ...query, page: response.meta.totalPages }, true);
+          return;
+        }
 
-      this.exams.set(response.data);
-      this.meta.set(response.meta);
-    } catch (error: unknown) {
-      if (requestVersion !== this.loadRequestVersion) {
-        return;
-      }
-      this.errorMessage.set(getListErrorMessage(error, 'Unable to load exams. Please retry.'));
-      this.exams.set([]);
-      this.meta.set(null);
-    } finally {
-      if (requestVersion === this.loadRequestVersion) {
-        this.isLoading.set(false);
-      }
-    }
+        this.exams.set(response.data);
+        this.meta.set(response.meta);
+      }),
+      catchError((error: unknown) => {
+        this.errorMessage.set(getListErrorMessage(error, 'Unable to load exams. Please retry.'));
+        this.exams.set([]);
+        this.meta.set(null);
+        return EMPTY;
+      }),
+      finalize(() => this.isLoading.set(false)),
+    );
   }
 
   private readQuery(params: ParamMap): TeacherExamListQuery {
-    const rawPage = parsePositiveInteger(params.get('page'));
-    const rawLimit = parsePositiveInteger(params.get('limit'));
     const rawStatus = params.get('status');
     const rawState = params.get('state');
-    const rawOrder = params.get('order');
     return {
-      page: rawPage ?? DEFAULT_QUERY.page,
-      limit: rawLimit && PAGE_SIZES.some((size) => size === rawLimit) ? rawLimit : DEFAULT_QUERY.limit,
-      q: params.get('q')?.trim() ?? '',
+      ...readListParams(params),
       status: STATUSES.find((status) => status === rawStatus) ?? DEFAULT_QUERY.status,
       state: STATES.find((state) => state === rawState) ?? null,
       classId: parsePositiveInteger(params.get('classId')),
       sort: SORT_FIELDS.find((sort) => sort === params.get('sort')) ?? DEFAULT_QUERY.sort,
-      order: rawOrder === 'asc' || rawOrder === 'desc' ? rawOrder : DEFAULT_QUERY.order,
     };
   }
 
@@ -267,54 +255,34 @@ export class TeacherExamsPage {
   }
 
   private navigateWithQuery(query: TeacherExamListQuery, replaceUrl = false): void {
-    const queryParams = this.toQueryParams(query);
+    const queryParams = listParams(query, DEFAULT_QUERY);
     if (queryParamsEqual(this.route.snapshot.queryParams, queryParams)) {
       return;
     }
-    void this.router.navigate([], {
+    this.router.navigate([], {
       relativeTo: this.route,
       queryParams,
       replaceUrl,
     });
   }
 
-  private toQueryParams(query: TeacherExamListQuery): Params {
-    return {
-      ...(query.q ? { q: query.q } : {}), // only include q if it's non-empty
-      ...(query.status !== DEFAULT_QUERY.status ? { status: query.status } : {}),
-      ...(query.state ? { state: query.state } : {}),
-      ...(query.classId !== null ? { classId: query.classId } : {}),
-      ...(query.page !== DEFAULT_QUERY.page ? { page: query.page } : {}),
-      ...(query.limit !== DEFAULT_QUERY.limit ? { limit: query.limit } : {}),
-      ...(query.sort !== DEFAULT_QUERY.sort ? { sort: query.sort } : {}),
-      ...(query.order !== DEFAULT_QUERY.order ? { order: query.order } : {}),
-    };
-  }
-
-  // we have used promise instead of observable because we want to load classes only once when the component is initialized and
-  // not on every change detection cycle.
-  private async loadClasses(): Promise<void> {
+  private loadClasses(): void {
     this.isLoadingClasses.set(true);
     this.classesError.set(null);
-    try {
-      const response = await firstValueFrom(
-        this.api.getClasses().pipe(takeUntilDestroyed(this.destroyRef)),
-        { defaultValue: undefined },
-      );
-      if (!response) {
-        return;
-      }
-
-      this.classes.set(response.data);
-      const query = this.query();
-      if (query.classId !== null && !response.data.some((examClass) => examClass.id === query.classId)) {
-        this.navigateWithQuery({ ...query, classId: null }, true);
-      }
-    } catch (error: unknown) {
-      this.classesError.set(getListErrorMessage(error, 'Unable to load exams. Please retry.'));
-    } finally {
-      this.isLoadingClasses.set(false);
-    }
+    this.requests.run(this.api.getClasses(), {
+      next: (response) => {
+        this.classes.set(response.data);
+        const query = this.query();
+        if (
+          query.classId !== null &&
+          !response.data.some((examClass) => examClass.id === query.classId)
+        ) {
+          this.navigateWithQuery({ ...query, classId: null }, true);
+        }
+      },
+      error: (error) =>
+        this.classesError.set(getListErrorMessage(error, 'Unable to load classes. Please retry.')),
+      finalize: () => this.isLoadingClasses.set(false),
+    });
   }
-
 }

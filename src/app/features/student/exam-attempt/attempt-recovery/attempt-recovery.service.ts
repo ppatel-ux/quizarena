@@ -1,16 +1,15 @@
-import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { firstValueFrom } from 'rxjs';
+import { Observable, of, switchMap, map, catchError } from 'rxjs';
+import { PageRequests } from '../../../../core/http/page-requests';
+
+import { Service, computed, inject, signal } from '@angular/core';
 
 import { AuthService } from '../../../../core/auth/auth.service';
 import { NotificationService } from '../../../../core/services/notification.service';
 import { ExamTimerService } from '../exam-timer/exam-timer.service';
 import { AttemptStateService } from '../attempt-state.service';
 import { StudentExamAttemptApiService } from '../student-exam-attempt-api.service';
-import {
-  StudentAttemptResponse,
-  parseStudentAttemptResponse,
-} from '../../../../core/models/exam-attempt.model';
+import { parseStudentAttemptResponse } from '../../../../core/models/exam-attempt.model';
 import {
   ATTEMPT_RECOVERY_SCHEMA_VERSION,
   AttemptRecoveryRecord,
@@ -21,13 +20,13 @@ import { AttemptRecoveryStorageService } from './attempt-recovery-storage.servic
 
 @Service()
 export class AttemptRecoveryService {
+  private readonly requests = new PageRequests();
   private readonly state = inject(AttemptStateService);
   private readonly api = inject(StudentExamAttemptApiService);
   private readonly auth = inject(AuthService);
   private readonly storage = inject(AttemptRecoveryStorageService);
   private readonly notifications = inject(NotificationService);
   private readonly timer = inject(ExamTimerService);
-  private readonly destroyRef = inject(DestroyRef);
 
   private readonly _status = signal<AttemptRecoveryStatus>('idle');
   private readonly _warning = signal<string | null>(null);
@@ -47,135 +46,110 @@ export class AttemptRecoveryService {
   private userId: number | null = null;
   private attemptId: number | null = null;
   private generation = 0;
-  private recordRevision = 0; // Revision number of the last persisted recovery record. Incremented whenever a new record is saved to storage.
+  private recordRevision = 0;
   private unresolvedRecord: AttemptRecoveryRecord | null = null;
-  private pendingPersistence = false;
-  private persistenceRunning = false;
-  private persistenceDisabled = false;
+  private savingDisabled = false;
   private warnedAboutFailure = false;
-  private lastPersistedFingerprint = 'unknown';
-  private cleanupInProgress = false;
+  private lastQueuedChanges: string | null = null;
 
   constructor() {
-    this.state.recoveryChanges$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.schedulePersistence());  // INITIATES INDEXDB WRITES
-      // Schedule persistence whenever there are changes in the recovery state (e.g., local answers or review flags change).
-
-    this.state.lifecycleEvents$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((event) => {
-        if (event === 'submitted' && !this.state.hasPendingAnswerChanges()) {
-          if (!this.unresolvedRecord) {
-            this.lastPersistedFingerprint = 'unknown';
-            this.schedulePersistence();
-          }
-          return;
-        }
-        this.schedulePersistence();
-      });
-
-    this.destroyRef.onDestroy(() => {
-      this.generation += 1;
-    });
+    this.state.recoveryChanges$.pipe(takeUntilDestroyed()).subscribe(() => this.saveChanges());
   }
 
-  async initialize(
-    userId: number,
-    attemptId: number,
-    preserveLocalAnswers = false,
-  ): Promise<void> {
+  initialize(userId: number, attemptId: number, preserveLocalAnswers = false): Observable<void> {
     this.stop();
     const generation = this.generation;
-    if (
-      userId !== this.auth.currentUser()?.id ||
-      attemptId !== this.state.attemptId()
-    ) {
-      return;
+    if (userId !== this.auth.currentUser()?.id || attemptId !== this.state.attemptId()) {
+      return of(undefined);
     }
 
     this.userId = userId;
     this.attemptId = attemptId;
     this._status.set('checking');
 
-    let stored: AttemptRecoveryRecord | null;
-    try {
-      stored = await this.storage.read(userId, attemptId);
-    } catch (error: unknown) {
-      if (this.isCurrent(generation, userId, attemptId)) {
-        this.handleStorageFailure(error);
-        this.persistenceDisabled = true;
-      }
-      return;
-    }
+    return this.storage.read(userId, attemptId).pipe(
+      switchMap((stored) => {
+        if (!this.isCurrent(generation, userId, attemptId)) return of(undefined);
+        if (!stored) {
+          this.lastQueuedChanges = this.getChangesKey(null);
+          this.showSavedStatus();
+          this.saveChanges();
+          return of(undefined);
+        }
 
-    if (!this.isCurrent(generation, userId, attemptId)) {
-      return;
-    }
-    if (!stored) {
-      this.lastPersistedFingerprint = 'null';
-      this.startPersistence();
-      if (this.state.hasPendingAnswerChanges()) {
-        this.schedulePersistence();
-      }
-      return;
-    }
-
-    this.recordRevision = stored.revision;
-    const recovery = parseAttemptRecoveryRecord(
-      stored,
-      userId,
-      attemptId,
-      this.state.questions(),
-    );
-    if (!recovery) {
-      this.persistenceDisabled = true;
-      this._warning.set(
-        'Saved recovery data is incompatible with this attempt. It has been preserved and will not be applied.',
-      );
-      this._status.set('unavailable');
-      return;
-    }
-
-    if (!this.state.canSubmit()) {
-      this.keepUnresolvedRecord(recovery);
-      this._warning.set(
-        'Saved changes were not restored because this attempt no longer accepts submissions.',
-      );
-      this.startPersistence();
-      return;
-    }
-
-    // Start, resume and refresh already loaded the server answers. Only a later
-    // retry needs another request before comparing the stored changes.
-    if (preserveLocalAnswers) {
-      this.keepUnresolvedRecord(recovery);
-      let response: StudentAttemptResponse | null;
-      try {
-        const latest = await firstValueFrom(
-          this.api.getAttempt(attemptId).pipe(takeUntilDestroyed(this.destroyRef)),
+        const recovery = parseAttemptRecoveryRecord(
+          stored,
+          userId,
+          attemptId,
+          this.state.questions(),
         );
-        response = parseStudentAttemptResponse(latest);
-      } catch {
-        response = null;
-      }
-      if (!this.isCurrent(generation, userId, attemptId)) return;
-      if (!response || !this.state.reconcileSavedAttempt(attemptId, response)) {
-        this._warning.set('Could not verify your saved changes. Retry recovery to check again.');
-        this._status.set('failed');
-        return;
-      }
-      if (response.status !== 'in-progress') return;
-      this.timer.start(response);
-    }
+        if (!recovery) {
+          this.savingDisabled = true;
+          this._warning.set(
+            'Saved recovery data is incompatible with this attempt. It has been preserved and will not be applied.',
+          );
+          this._status.set('unavailable');
+          return of(undefined);
+        }
 
+        this.recordRevision = Math.max(this.recordRevision, recovery.revision);
+        this.lastQueuedChanges = this.getChangesKey(recovery);
+
+        if (!this.state.canSubmit()) {
+          this.keepForReview(recovery);
+          this._warning.set(
+            'Saved changes were not restored because this attempt no longer accepts submissions.',
+          );
+          this.showSavedStatus();
+          return of(undefined);
+        }
+
+        // Start, resume and refresh already loaded the server answers. Only a later
+        // retry needs another request before comparing the stored changes.
+        if (preserveLocalAnswers) {
+          this.keepForReview(recovery);
+          return this.verifyAndRestore(recovery, generation);
+        }
+        this.restoreChanges(recovery);
+        return of(undefined);
+      }),
+      catchError((error) => {
+        if (this.isCurrent(generation, userId, attemptId)) {
+          this.handleStorageFailure(error);
+          this.savingDisabled = true;
+        }
+        return of(undefined);
+      }),
+    );
+  }
+
+  private verifyAndRestore(recovery: AttemptRecoveryRecord, generation: number): Observable<void> {
+    const { userId, attemptId } = recovery;
+    return this.api.getAttempt(attemptId).pipe(
+      map((raw) => parseStudentAttemptResponse(raw)),
+      catchError(() => of(null)),
+      map((response) => {
+        if (!this.isCurrent(generation, userId, attemptId)) return;
+        if (!response || !this.state.reconcileSavedAttempt(attemptId, response)) {
+          this._warning.set('Could not verify your saved changes. Retry recovery to check again.');
+          this._status.set('failed');
+          return;
+        }
+        if (response.status !== 'in-progress') return;
+        this.timer.start(response);
+        this.restoreChanges(recovery);
+      }),
+    );
+  }
+
+  private restoreChanges(recovery: AttemptRecoveryRecord): void {
     const conflicts = this.state.restoreRecoveredChanges(
       recovery.pendingAnswerChanges,
       recovery.pendingReviewChanges,
       recovery.confirmedAnswers,
     );
     if (conflicts.length > 0) {
-      this.keepUnresolvedRecord(recovery, true);
+      this.keepForReview(recovery, true);
       this._warning.set(
         `${conflicts.length} saved change(s) conflict with newer server answers. The server answers remain active; choose whether to restore the saved local changes.`,
       );
@@ -186,17 +160,17 @@ export class AttemptRecoveryService {
       this._warning.set(null);
     }
 
-    this.startPersistence();
-    this.schedulePersistence();
+    this.showSavedStatus();
+    this.saveChanges();
   }
 
-  async retryVerification(): Promise<void> {
+  retryVerification(): Observable<void> {
     const userId = this.userId;
     const attemptId = this.attemptId;
     if (userId === null || attemptId === null) {
-      return;
+      return of(undefined);
     }
-    await this.initialize(userId, attemptId, true);
+    return this.initialize(userId, attemptId, true);
   }
 
   restoreConflictingChanges(): void {
@@ -220,162 +194,86 @@ export class AttemptRecoveryService {
     this._hasConflicts.set(false);
     this._warning.set(null);
     this._restoredChanges.set(true);
-    this.schedulePersistence();
+    this.saveChanges();
   }
 
-  async cleanupAfterConfirmedSubmission(userId: number, attemptId: number): Promise<boolean> {
+  cleanupAfterConfirmedSubmission(userId: number, attemptId: number): Observable<boolean> {
     if (
       userId !== this.auth.currentUser()?.id ||
       attemptId !== this.state.attemptId() ||
       this.state.status() !== 'submitted' ||
       this.hasUnconfirmedRecovery()
     ) {
-      return false;
+      return of(false);
     }
-
-    this.unresolvedRecord = null;
-    this.pendingPersistence = false;
-    this.persistenceDisabled = true;
-    this.cleanupInProgress = true;
-    try {
-      this.recordRevision = await this.storage.delete(userId, attemptId);
-      this.lastPersistedFingerprint = 'null';
-      this._status.set('saved');
-      return true;
-    } catch (error: unknown) {
-      this.handleStorageFailure(error);
-      return false;
-    } finally {
-      this.cleanupInProgress = false;
-    }
+    // The submission service calls this only after the server confirms submission.
+    this.savingDisabled = true;
+    this.recordRevision++;
+    return this.storage.delete(userId, attemptId).pipe(
+      map(() => {
+        this._status.set('saved');
+        return true;
+      }),
+      catchError((error) => {
+        this.handleStorageFailure(error);
+        return of(false);
+      }),
+    );
   }
 
   stop(): void {
-    this.persistLatestBeforeStop();
+    this.saveChanges(true);
     this.generation += 1;
     this.userId = null;
     this.attemptId = null;
     this.unresolvedRecord = null;
-    this.pendingPersistence = false;
-    this.persistenceDisabled = false;
-    this.lastPersistedFingerprint = 'unknown';
+    this.savingDisabled = false;
+    this.lastQueuedChanges = null;
     this._status.set('idle');
     this._warning.set(null);
     this._hasConflicts.set(false);
     this._restoredChanges.set(false);
   }
 
-  private persistLatestBeforeStop(): void {
-    const userId = this.userId;
-    const attemptId = this.attemptId;
-    if (
-      userId === null ||
-      attemptId === null ||
-      this.persistenceDisabled ||
-      this._status() === 'checking' ||
-      this.cleanupInProgress ||
-      this.state.attemptId() !== attemptId
-    ) {
-      return;
-    }
-
-    const snapshot = this.createRecordSnapshot(userId, attemptId);
-    const operation =
-      snapshot === null
-        ? this.storage.delete(userId, attemptId)
-        : this.storage.write(snapshot);
-    void operation.catch((error: unknown) => this.handleStorageFailure(error));
-  }
-
-  private startPersistence(): void {
+  private showSavedStatus(): void {
     this._status.set(this.unresolvedRecord ? 'conflict' : 'saved');
   }
 
-  private keepUnresolvedRecord(record: AttemptRecoveryRecord, hasConflicts = false): void {
+  private keepForReview(record: AttemptRecoveryRecord, hasConflicts = false): void {
     this.unresolvedRecord = record;
     this._hasConflicts.set(hasConflicts);
   }
 
-  // Schedules a persistence operation to save the current recovery state to storage.
-  private schedulePersistence(): void {
-    if (
-      this.userId === null ||
-      this.attemptId === null ||
-      this.persistenceDisabled ||
-      this._status() === 'checking' ||
-      this.cleanupInProgress ||
-      this.auth.currentUser()?.id !== this.userId
-    ) {
-      return;
-    }
+  // On logout the user may already be signed out. Save only to the original attempt.
+  private saveChanges(leaving = false): void {
+    const { userId, attemptId, generation } = this;
+    if (userId === null || attemptId === null || this.savingDisabled || this.isChecking()) return;
+    if (this.state.attemptId() !== attemptId) return;
+    if (!leaving && this.auth.currentUser()?.id !== userId) return;
 
-    this.pendingPersistence = true;
-    if (!this.persistenceRunning) { // If no persistence operation is currently running, start one.
-      void this.runPersistenceQueue(this.generation, this.userId, this.attemptId); 
-      // Run the persistence queue to handle saving the current recovery state to storage.
-    }
-  }
+    const record = this.buildRecord(userId, attemptId);
+    const changes = this.getChangesKey(record);
+    if (changes === this.lastQueuedChanges) return;
+    this.lastQueuedChanges = changes;
 
-  // Runs the persistence queue to save the current recovery state to storage.
-  private async runPersistenceQueue(
-    generation: number,
-    userId: number,
-    attemptId: number,
-  ): Promise<void> {
-    this.persistenceRunning = true;
-    try {
-      while (
-        this.pendingPersistence &&
-        this.isCurrent(generation, userId, attemptId) &&
-        !this.persistenceDisabled
-      ) {
-        this.pendingPersistence = false;
-        const snapshot = this.createRecordSnapshot(userId, attemptId);
-        const fingerprint = this.getPersistenceFingerprint(snapshot);
-        if (fingerprint === this.lastPersistedFingerprint) {
-          continue;
-        }
-
-        this._status.set('writing');
-        if (snapshot === null) {
-          this.recordRevision = await this.storage.delete(userId, attemptId);
-        } else {
-          await this.storage.write(snapshot); // Write the current recovery state to storage.
-          this.recordRevision = snapshot.revision; // Update the record revision to reflect the latest saved state.
-        }
-
-        if (!this.isCurrent(generation, userId, attemptId)) {
-          return;
-        }
-        this.lastPersistedFingerprint = fingerprint;
-        this._status.set(this.unresolvedRecord ? 'conflict' : 'saved');
-        if (!this.pendingPersistence) {
-          this._warning.set(null);
-        }
-      }
-    } catch (error: unknown) {
-      if (this.isCurrent(generation, userId, attemptId)) {
-        this.persistenceDisabled = true;
+    const revision = ++this.recordRevision;
+    this._status.set('writing');
+    const save = record ? this.storage.write(record) : this.storage.delete(userId, attemptId);
+    this.requests.run(save, {
+      next: () => {
+        if (generation !== this.generation || revision !== this.recordRevision) return;
+        this.showSavedStatus();
+        this._warning.set(null);
+      },
+      error: (error) => {
+        if (generation !== this.generation || revision !== this.recordRevision) return;
+        this.savingDisabled = true;
         this.handleStorageFailure(error);
-      }
-    } finally {
-      this.persistenceRunning = false;
-      if (
-        this.pendingPersistence &&
-        this.userId === userId &&
-        this.attemptId === attemptId &&
-        !this.persistenceDisabled &&
-        !this.cleanupInProgress
-      ) {
-        this.schedulePersistence();
-      }
-    }
+      },
+    });
   }
 
-  private createRecordSnapshot(
-    userId: number,
-    attemptId: number,
-  ): AttemptRecoveryRecord | null {
+  private buildRecord(userId: number, attemptId: number): AttemptRecoveryRecord | null {
     const localAnswers = this.state.pendingAnswerChanges();
     const localReviews = this.state.pendingReviewChanges();
     const unresolved = this.unresolvedRecord;
@@ -395,7 +293,11 @@ export class AttemptRecoveryService {
       ...Object.keys(pendingAnswerChanges),
       ...Object.keys(pendingReviewChanges),
     ])) {
-      if (!(questionId in confirmedAnswers) || questionId in localAnswers || questionId in localReviews) {
+      if (
+        !(questionId in confirmedAnswers) ||
+        questionId in localAnswers ||
+        questionId in localReviews
+      ) {
         confirmedAnswers[questionId] = this.toBaseline(currentSaved[questionId]);
       }
     }
@@ -430,17 +332,11 @@ export class AttemptRecoveryService {
     return baseline;
   }
 
-  private getPersistenceFingerprint(record: AttemptRecoveryRecord | null): string {
-    if (!record) {
-      return 'null';
-    }
-    return JSON.stringify({
-      userId: record.userId,
-      attemptId: record.attemptId,
-      pendingAnswerChanges: record.pendingAnswerChanges,
-      pendingReviewChanges: record.pendingReviewChanges,
-      confirmedAnswers: record.confirmedAnswers,
-    });
+  // Ignore the timestamp and revision when comparing answers.
+  private getChangesKey(record: AttemptRecoveryRecord | null): string {
+    if (!record) return 'null';
+    const { pendingAnswerChanges, pendingReviewChanges, confirmedAnswers } = record;
+    return JSON.stringify({ pendingAnswerChanges, pendingReviewChanges, confirmedAnswers });
   }
 
   private isCurrent(generation: number, userId: number, attemptId: number): boolean {
@@ -455,9 +351,7 @@ export class AttemptRecoveryService {
 
   private handleStorageFailure(error: unknown): void {
     const message =
-      error instanceof Error
-        ? error.message
-        : 'Exam recovery storage could not be accessed.';
+      error instanceof Error ? error.message : 'Exam recovery storage could not be accessed.';
     this._status.set('failed');
     this._warning.set(
       `Local recovery is unavailable: ${message} These changes may not survive a browser restart.`,
@@ -469,5 +363,4 @@ export class AttemptRecoveryService {
       );
     }
   }
-
 }

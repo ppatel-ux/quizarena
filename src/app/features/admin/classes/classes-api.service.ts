@@ -1,15 +1,11 @@
+import { map, Observable, of, retry, throwError, EMPTY, expand, reduce } from 'rxjs';
 import { HttpClient } from '@angular/common/http';
-import { DestroyRef, inject, Service } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { firstValueFrom, map, Observable, of, retry, throwError } from 'rxjs';
+import { inject, Service } from '@angular/core';
+
 import { ApiError } from '../../../core/models/api-error.model';
 import { AuthUser } from '../../../core/models/auth.models';
 import { API_BASE_URL } from '../../../core/http/api-base-url.token';
-import {
-  ClassDetail,
-  ClassSummary,
-  parseClassList,
-} from '../../../core/models/class.model';
+import { ClassDetail, ClassSummary, parseClassList } from '../../../core/models/class.model';
 import { PaginationMeta } from '../../../core/models/pagination.model';
 import { UsersApiService } from '../users/users-api.service';
 
@@ -19,22 +15,24 @@ export class ClassesApiService {
   private readonly users = inject(UsersApiService);
   private readonly url = inject(API_BASE_URL) + '/classes';
 
-  list(destroyRef: DestroyRef): Promise<ClassSummary[]> {
-    return this.loadPages(destroyRef, (page) =>
-      this.http.get<unknown>(this.url, {
-        params: { page, limit: 100 },
-      }).pipe(
-        map((response) => {
-          const parsed = parseClassList(response);
-          if (!parsed) throw new Error('The server returned an invalid class list.');
-          return parsed;
-        }),
-      ),
+  list(): Observable<ClassSummary[]> {
+    return this.loadPages((page) =>
+      this.http
+        .get<unknown>(this.url, {
+          params: { page, limit: 100 },
+        })
+        .pipe(
+          map((response) => {
+            const parsed = parseClassList(response);
+            if (!parsed) throw new Error('The server returned an invalid class list.');
+            return parsed;
+          }),
+        ),
     );
   }
 
-  people(role: 'teacher' | 'student', destroyRef: DestroyRef): Promise<AuthUser[]> {
-    return this.loadPages(destroyRef, (page) =>
+  people(role: 'teacher' | 'student'): Observable<AuthUser[]> {
+    return this.loadPages((page) =>
       this.users.list({
         role,
         q: '',
@@ -47,20 +45,14 @@ export class ClassesApiService {
     );
   }
 
-  private async loadPages<T>(
-    destroyRef: DestroyRef,
+  private loadPages<T>(
     getPage: (page: number) => Observable<{ data: readonly T[]; meta: PaginationMeta }>,
-  ): Promise<T[]> {
-    const items: T[] = [];
-    let page = 1;
-    while (true) {
-      const response = await firstValueFrom(
-        getPage(page).pipe(this.retryRead(), takeUntilDestroyed(destroyRef)),
-      );
-      items.push(...response.data);
-      if (page >= response.meta.totalPages) return items;
-      page++;
-    }
+  ): Observable<T[]> {
+    const read = (page: number) => getPage(page).pipe(this.retryRead());
+    return read(1).pipe(
+      expand(({ meta }) => (meta.page < meta.totalPages ? read(meta.page + 1) : EMPTY)),
+      reduce((items, page) => items.concat(page.data), [] as T[]),
+    );
   }
 
   get(id: number) {
@@ -71,9 +63,8 @@ export class ClassesApiService {
   private retryRead<T>() {
     return retry<T>({
       count: 1,
-      delay: (error: unknown) => error instanceof ApiError && error.status >= 500
-        ? of(null)
-        : throwError(() => error),
+      delay: (error: unknown) =>
+        error instanceof ApiError && error.status >= 500 ? of(null) : throwError(() => error),
     });
   }
 
@@ -86,17 +77,11 @@ export class ClassesApiService {
   }
 
   assignTeachers(id: number, teacherIds: number[]) {
-    return this.http.patch<ClassDetail>(
-      this.url + '/' + id,
-      { teacherIds },
-    );
+    return this.http.patch<ClassDetail>(this.url + '/' + id, { teacherIds });
   }
 
   addStudent(id: number, studentId: number) {
-    return this.http.post<ClassDetail>(
-      this.url + '/' + id + '/students',
-      { studentId },
-    );
+    return this.http.post<ClassDetail>(this.url + '/' + id + '/students', { studentId });
   }
 
   removeStudent(id: number, studentId: number) {

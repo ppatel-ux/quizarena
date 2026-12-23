@@ -1,12 +1,15 @@
+import { of, forkJoin } from 'rxjs';
+
+import { PageRequests } from '../../../core/http/page-requests';
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Component, inject, signal } from '@angular/core';
+
 import { MatButtonModule } from '@angular/material/button';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSortModule, Sort } from '@angular/material/sort';
 import { RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+
 import {
   AssignedExam,
   ExamHistoryResponse,
@@ -29,8 +32,8 @@ import { AssignedExamsApiService } from '../assigned-exams/assigned-exams-api.se
   styleUrl: './history-page.scss',
 })
 export class HistoryPage {
+  private readonly requests = new PageRequests();
   private readonly api = inject(AssignedExamsApiService);
-  private readonly destroyRef = inject(DestroyRef);
   private readonly assignedExams = signal<readonly AssignedExam[] | null>(null);
   readonly history = signal<ExamHistoryResponse | null>(null);
   readonly loading = signal(false);
@@ -61,37 +64,31 @@ export class HistoryPage {
     return findExamForAttempt(this.assignedExams() ?? [], attemptId);
   }
 
-  async load(refreshAvailability = false) {
+  load(refreshAvailability = false) {
     if (this.loading()) return;
     this.loading.set(true);
     this.error.set('');
-    try {
-      // The existing assigned-exams response provides the server's closing status.
-      const examRequest = refreshAvailability || this.assignedExams() === null
-        ? firstValueFrom(
-            this.api.getAssignedExams().pipe(takeUntilDestroyed(this.destroyRef)),
-            { defaultValue: undefined },
-          )
-        : Promise.resolve(undefined);
-      const historyRequest = firstValueFrom(
-        this.api.getHistory({
-          page: this.pageIndex + 1, // material paginator uses 0-based index, but the API expects 1-based index
-          limit: this.pageSize, // the number of items per page
-          sort: this.sort.active, // the field to sort by
-          order: this.sort.direction, // the sort direction (asc or desc), default is desc
-        }).pipe(takeUntilDestroyed(this.destroyRef)),
-        { defaultValue: undefined },
-      );
-      const [assigned, response] = await Promise.all([examRequest, historyRequest]);
-      if (this.destroyRef.destroyed) return;
-      if (assigned) this.assignedExams.set(assigned.data);
-      if (response) this.history.set(response);
-    } catch (error) {
-      if (!this.destroyRef.destroyed) {
+
+    // The existing assigned-exams response provides the server's closing status.
+    const examRequest =
+      refreshAvailability || this.assignedExams() === null
+        ? this.api.getAssignedExams()
+        : of(undefined);
+    const historyRequest = this.api.getHistory({
+      page: this.pageIndex + 1,
+      limit: this.pageSize,
+      sort: this.sort.active,
+      order: this.sort.direction,
+    });
+    this.requests.run(forkJoin([examRequest, historyRequest]), {
+      next: ([assigned, response]) => {
+        if (assigned) this.assignedExams.set(assigned.data);
+        if (response) this.history.set(response);
+      },
+      error: (error) => {
         this.error.set((error instanceof Error && error.message) || 'Could not load exam history.');
-      }
-    } finally {
-      this.loading.set(false);
-    }
+      },
+      finalize: () => this.loading.set(false),
+    });
   }
 }

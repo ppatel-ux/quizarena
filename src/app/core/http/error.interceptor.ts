@@ -9,7 +9,7 @@ export const errorInterceptor: HttpInterceptorFn = (request, next) => {
     catchError((error: unknown) => {
       const responseError = error instanceof HttpErrorResponse ? normalizeError(error) : error;
       return throwError(() => responseError);
-    })
+    }),
   );
 };
 
@@ -24,7 +24,6 @@ function normalizeError(error: HttpErrorResponse): ApiError {
     getNonEmptyString(body?.['message']) ?? getFallbackMessage(error.status),
     error.status === 0 ? 'network' : 'http',
     getFieldErrors(body?.['fieldErrors']),
-    body?.['details']
   );
 }
 
