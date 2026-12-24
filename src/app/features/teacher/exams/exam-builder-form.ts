@@ -186,17 +186,15 @@ export function getPublishReadiness(
   const opensAt = parseLocalDate(values.opensAt);
   const closesAt = parseLocalDate(values.closesAt);
   if (!values.opensAt) errors.push('Opening time');
-  else if (opensAt === null || form.controls.opensAt.invalid) {
+  else if (opensAt === null || form.controls.opensAt.hasError('invalidDateTime')) {
     errors.push('A valid opening time');
-  }
-  if (!values.closesAt) errors.push('Closing time');
-  else if (closesAt === null || form.controls.closesAt.invalid) {
-    errors.push('A valid closing time');
-  }
-  if (opensAt !== null && opensAt <= Date.now()) {
+  } else if (opensAt <= Date.now()) {
     errors.push('A future opening time');
   }
-  if (closesAt !== null && closesAt <= Date.now()) {
+  if (!values.closesAt) errors.push('Closing time');
+  else if (closesAt === null || form.controls.closesAt.hasError('invalidDateTime')) {
+    errors.push('A valid closing time');
+  } else if (closesAt <= Date.now()) {
     errors.push('A future closing time');
   }
   if (opensAt !== null && closesAt !== null) {
