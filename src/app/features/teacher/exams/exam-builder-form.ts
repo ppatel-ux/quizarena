@@ -57,10 +57,17 @@ function optionalLocalDate(control: AbstractControl): ValidationErrors | null {
     : { invalidDateTime: true };
 }
 
+function futureLocalDate(control: AbstractControl): ValidationErrors | null {
+  const parsed = parseLocalDate(control.value);
+  return parsed !== null && parsed <= Date.now() ? { pastDateTime: true } : null;
+}
+
 function examBuilderValidator(control: AbstractControl): ValidationErrors | null {
   const form = control as ExamBuilderForm;
   const values = form.getRawValue();
   const errors: ValidationErrors = {};
+  const opensAt = parseLocalDate(values.opensAt);
+  const closesAt = parseLocalDate(values.closesAt);
 
   const questionIds = values.questions.map((question) => question.questionId);
   if (questionIds.length > MAX_EXAM_QUESTIONS) {
@@ -77,6 +84,9 @@ function examBuilderValidator(control: AbstractControl): ValidationErrors | null
       values.settings.negativeMarking.deduction > 10)
   ) {
     errors['negativeMarkingDeduction'] = true;
+  }
+  if (opensAt !== null && closesAt !== null && closesAt <= opensAt) {
+    errors['closingBeforeOpening'] = true;
   }
 
   return Object.keys(errors).length ? errors : null;
@@ -116,8 +126,14 @@ export function createExamForm(): ExamBuilderForm {
       }),
       durationMinutes: new FormControl<number | null>(null, boundedOptionalNumber(1, 300, true)),
       passPercentage: new FormControl<number | null>(null, boundedOptionalNumber(0, 100, false)),
-      opensAt: new FormControl('', { nonNullable: true, validators: [optionalLocalDate] }),
-      closesAt: new FormControl('', { nonNullable: true, validators: [optionalLocalDate] }),
+      opensAt: new FormControl('', {
+        nonNullable: true,
+        validators: [optionalLocalDate, futureLocalDate],
+      }),
+      closesAt: new FormControl('', {
+        nonNullable: true,
+        validators: [optionalLocalDate, futureLocalDate],
+      }),
       classIds: new FormControl<number[]>([], { nonNullable: true }),
       settings: new FormGroup<SettingsControls>({
         shuffleQuestions: new FormControl(false, { nonNullable: true }),
@@ -176,6 +192,9 @@ export function getPublishReadiness(
   if (!values.closesAt) errors.push('Closing time');
   else if (closesAt === null || form.controls.closesAt.invalid) {
     errors.push('A valid closing time');
+  }
+  if (opensAt !== null && opensAt <= Date.now()) {
+    errors.push('A future opening time');
   }
   if (closesAt !== null && closesAt <= Date.now()) {
     errors.push('A future closing time');

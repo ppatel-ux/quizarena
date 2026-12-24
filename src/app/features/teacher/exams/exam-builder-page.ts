@@ -453,6 +453,11 @@ export class ExamBuilderPage implements CanDeactivateAware {
     this.clearServerErrors();
     this.errorScrollRequests.update((count) => count + 1);
     this.form.markAllAsTouched();
+    if (!this.isPublished()) {
+      this.form.controls.opensAt.updateValueAndValidity({ onlySelf: true });
+      this.form.controls.closesAt.updateValueAndValidity({ onlySelf: true });
+      this.form.updateValueAndValidity({ onlySelf: true });
+    }
 
     this.resetSaveState();
     this.pendingSaveForPublish = publishAfterSave;

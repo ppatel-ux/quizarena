@@ -115,6 +115,9 @@ export function registerExamRoutes(router, { db, auth, views, attemptService }) 
     }
 
     const settings = readSettings(v, body.settings);
+    if (!existing || existing.status === 'draft') {
+      checkWindow(v, { opensAt, closesAt, durationMinutes: body.durationMinutes }, { requireFutureOpening: true });
+    }
     v.throwIfInvalid();
     return {
       title: body.title.trim(),
@@ -129,14 +132,20 @@ export function registerExamRoutes(router, { db, auth, views, attemptService }) 
     };
   }
 
-  function checkWindow(v, { opensAt, closesAt, durationMinutes }) {
-    if (!opensAt || !closesAt) return;
-    const opens = Date.parse(opensAt);
-    const closes = Date.parse(closesAt);
+  function checkWindow(v, { opensAt, closesAt, durationMinutes }, { requireFutureOpening = false } = {}) {
+    const opens = opensAt ? Date.parse(opensAt) : null;
+    const closes = closesAt ? Date.parse(closesAt) : null;
+    if (requireFutureOpening && opens !== null && opens <= Date.now()) {
+      v.fail('opensAt', 'Opening time must be in the future.');
+    }
+    if (closes !== null && closes <= Date.now()) {
+      v.fail('closesAt', 'Closing time must be in the future.');
+    }
+    if (opens === null || closes === null) return;
     if (closes <= opens) v.fail('closesAt', 'Closing time must be after opening time.');
     else if (durationMinutes && closes - opens < durationMinutes * 60_000) {
       v.fail('closesAt', `The exam window must be at least as long as the duration (${durationMinutes} minutes).`);
-    } else if (closes <= Date.now()) v.fail('closesAt', 'Closing time must be in the future.');
+    }
   }
 
   // ---------- teacher: exams ----------
@@ -238,7 +247,7 @@ export function registerExamRoutes(router, { db, auth, views, attemptService }) 
     if (!exam.closesAt) v.fail('closesAt', 'Closing time is required.');
     if (!exam.classIds.length) v.fail('classIds', 'Assign the exam to at least one class.');
     if (!exam.questions.length) v.fail('questions', 'Add at least one question.');
-    checkWindow(v, exam);
+    checkWindow(v, exam, { requireFutureOpening: true });
     exam.questions.forEach((item, index) => {
       const question = questions.get(item.questionId);
       if (!question) v.fail(`questions[${index}].questionId`, 'This question no longer exists. Remove it from the exam.');

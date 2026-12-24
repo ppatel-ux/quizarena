@@ -156,7 +156,11 @@
             <mat-label>Opens at (local time)</mat-label>
             <input matInput type="datetime-local" step="1" formControlName="opensAt" />
             @if (form.controls.opensAt.touched && form.controls.opensAt.invalid) {
-              <mat-error>Enter a valid local date and time.</mat-error>
+              @if (form.controls.opensAt.hasError('pastDateTime')) {
+                <mat-error>Opening time must be in the future.</mat-error>
+              } @else {
+                <mat-error>Enter a valid local date and time.</mat-error>
+              }
             }
           </mat-form-field>
 
@@ -167,7 +171,13 @@
               <mat-hint>Closing time is locked after the exam closes.</mat-hint>
             }
             @if (form.controls.closesAt.touched && form.controls.closesAt.invalid) {
-              <mat-error>Enter a valid local date and time.</mat-error>
+              @if (form.controls.closesAt.hasError('pastDateTime')) {
+                <mat-error>Closing time must be in the future.</mat-error>
+              } @else {
+                <mat-error>Enter a valid local date and time.</mat-error>
+              }
+            } @else if (form.controls.closesAt.touched && form.hasError('closingBeforeOpening')) {
+              <mat-error>Closing time must be after opening time.</mat-error>
             }
           </mat-form-field>
         </div>
