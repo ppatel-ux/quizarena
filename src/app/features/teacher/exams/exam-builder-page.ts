@@ -1088,9 +1088,7 @@ export class ExamBuilderPage implements CanDeactivateAware {
   private scrollToFirstError(): void {
     const view = this.host.nativeElement.ownerDocument.defaultView;
     view?.requestAnimationFrame(() => {
-      const error = this.host.nativeElement.querySelector<HTMLElement>(
-        '[role="alert"], mat-error',
-      );
+      const error = this.host.nativeElement.querySelector('[role="alert"], mat-error');
       error?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
   }
