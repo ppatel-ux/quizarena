@@ -90,9 +90,13 @@ export class AuthService {
   }
 
   initialize(): Observable<void> {
-    if (this.verification) return this.verification;
-    if (this.state().status === 'initializing') return this.restoreSession();
-    return of(undefined);
+    if (this.verification) return this.verification; // Already initializing.
+    if (this.state().status === 'initializing') return this.restoreSession(); // Already initialized then restore session
+    return of(undefined); // returns an observable that emits undefined if the state is not initializing
+  }
+
+  refreshCurrentUser(): Observable<void> {
+    return this.session ? this.verifySession() : of(undefined);
   }
 
   retryInitialization(): Observable<void> {
@@ -112,7 +116,7 @@ export class AuthService {
       return of(undefined);
     }
 
-    if (this.session) return this.verifySession();
+    if (this.session) return this.verifySession(); // Attempt to verify the restored session.
 
     this._state.set({ status: 'unauthenticated' });
     return of(undefined);

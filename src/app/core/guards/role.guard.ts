@@ -1,4 +1,4 @@
-import { map } from 'rxjs';
+import { map, switchMap } from 'rxjs';
 import { inject } from '@angular/core';
 import { CanActivateChildFn, CanMatchFn, Data, Router } from '@angular/router';
 
@@ -10,6 +10,7 @@ export const roleGuard: CanMatchFn = (route, segments) => {
   const auth = inject(AuthService);
   const router = inject(Router);
   return auth.initialize().pipe(
+    switchMap(() => auth.refreshCurrentUser()),
     map(() => {
       return checkRole(
         router,

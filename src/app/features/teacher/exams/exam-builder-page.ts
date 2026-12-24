@@ -17,7 +17,7 @@ import { PageRequests } from '../../../core/http/page-requests';
 import { closeDialogOnDestroy } from '../../../core/dialogs/page-dialog';
 import { TitleCasePipe } from '@angular/common';
 import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
-import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, signal } from '@angular/core';
 
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -125,9 +125,12 @@ export class ExamBuilderPage implements CanDeactivateAware {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly host = inject(ElementRef<HTMLElement>);
   private readonly dialog = inject(MatDialog);
   private readonly leaveProtection = inject(UnsavedChangesProtectionService);
   private readonly pickerRequests = new Subject<QuestionListQuery>();
+  private readonly errorScrollRequests = signal(0);
+  private lastErrorScrollRequest = 0;
 
   protected readonly form = createExamForm();
 
@@ -222,6 +225,23 @@ export class ExamBuilderPage implements CanDeactivateAware {
     effect(() => {
       this.hasUnsavedChanges();
       this.leaveProtection.syncBeforeUnload();
+    });
+    effect(() => {
+      const request = this.errorScrollRequests();
+      const hasError =
+        this.errorMessage() !== null ||
+        this.classesError() !== null ||
+        this.subjectsError() !== null ||
+        this.pickerError() !== null ||
+        this.domainError() !== null ||
+        this.fieldErrors().length > 0 ||
+        this.saveStatus() === 'conflict' ||
+        this.saveStatus() === 'uncertain-save' ||
+        this.saveStatus() === 'uncertain-publish';
+
+      if (!hasError && request === this.lastErrorScrollRequest) return;
+      this.lastErrorScrollRequest = request;
+      this.scrollToFirstError();
     });
     toObservable(this.exam)
       .pipe(
@@ -373,6 +393,7 @@ export class ExamBuilderPage implements CanDeactivateAware {
 
   protected publish(): void {
     if (!this.canSave() || this.isPublished()) return;
+    this.errorScrollRequests.update((count) => count + 1);
     this.form.markAllAsTouched();
     if (!this.validatePublication()) return;
 
@@ -430,6 +451,7 @@ export class ExamBuilderPage implements CanDeactivateAware {
   private saveCurrentExam(publishAfterSave: boolean): void {
     if (!this.canSave()) return;
     this.clearServerErrors();
+    this.errorScrollRequests.update((count) => count + 1);
     this.form.markAllAsTouched();
 
     this.resetSaveState();
@@ -438,10 +460,14 @@ export class ExamBuilderPage implements CanDeactivateAware {
       if (!this.validatePublication()) return;
     } else {
       this.formValue.set(this.form.getRawValue());
-      if (this.form.invalid) return;
+      const invalid = this.isPublished()
+        ? this.form.controls.title.invalid || this.form.controls.instructions.invalid
+        : this.form.invalid;
+      if (invalid) return;
     }
 
     if (
+      !this.isPublished() &&
       this.selectedQuestions.controls.some(
         (selection) => !this._questionDetails().has(selection.controls.questionId.value),
       )
@@ -530,6 +556,7 @@ export class ExamBuilderPage implements CanDeactivateAware {
   }
 
   protected cancel(): void {
+    this.leaveProtection.allowLeaving();
     this.returnToExamList();
   }
 
@@ -1055,6 +1082,16 @@ export class ExamBuilderPage implements CanDeactivateAware {
   private returnToExamList(): void {
     this.router.navigate(['/teacher/exams'], {
       queryParams: this.listQueryParams,
+    });
+  }
+
+  private scrollToFirstError(): void {
+    const view = this.host.nativeElement.ownerDocument.defaultView;
+    view?.requestAnimationFrame(() => {
+      const error = this.host.nativeElement.querySelector<HTMLElement>(
+        '[role="alert"], mat-error',
+      );
+      error?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
   }
 }

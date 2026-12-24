@@ -27,6 +27,8 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
 
   return next(
     request.clone({
+      // Restored tabs can share the browser cache while using different accounts.
+      cache: 'no-store',
       setHeaders: {
         Authorization: `Bearer ${accessToken}`,
       },

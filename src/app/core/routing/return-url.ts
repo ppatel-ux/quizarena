@@ -46,13 +46,13 @@ export function getValidatedReturnUrl(
 
   try {
     const url = router.parseUrl(value);
-    const primary = url.root.children[PRIMARY_OUTLET];
-    const firstSegment = primary?.segments[0]?.path;
 
-    return firstSegment === role
-      ? router.serializeUrl(url)
-      : null;
+    if (url.root.children[PRIMARY_OUTLET]?.segments[0]?.path === role) {
+      return router.serializeUrl(url); // The return URL is valid for the user's role.
+    }
   } catch {
     return null;
   }
+
+    return null;
 }

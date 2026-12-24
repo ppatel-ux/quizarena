@@ -20,7 +20,9 @@
         }
       </p>
     </div>
-    <a mat-button routerLink="/teacher/exams" [queryParams]="listQueryParams">Back to exams</a>
+    @if (!isEditing) {
+      <a mat-button routerLink="/teacher/exams" [queryParams]="listQueryParams">Back to exams</a>
+    }
   </header>
 
   @if (isLoading()) {
